@@ -299,3 +299,28 @@ def test_preprocessor_exception_caught_as_codegen_stage_failure(tmp_path, monkey
     assert payload["exit_code"] == ExitCode.CODEGEN
     assert payload["stages"]["codegen"]["ok"] is False
     assert json.loads(json.dumps(payload))["error"]["category"] == "codegen"
+
+
+def test_local_variable_shadowing_outer_nested_function_rejects_capture(tmp_path):
+    src = tmp_path / "shadow.a7"
+    src.write_text(
+        """
+other :: fn() i32 { ret 2 }
+
+main :: fn() {
+    f :: fn() i32 { ret 1 }
+    {
+        f := other
+        g :: fn() i32 { ret f() }
+        _ := g()
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    compiler = A7Compiler(mode=CompileMode.COMPILE, output_format=OutputFormat.JSON)
+    result = compiler.compile_file_detailed(str(src), str(tmp_path / "shadow.zig"))
+    assert result.exit_code == ExitCode.CODEGEN
+    assert not result.ok
+    assert result.failure is not None
+    assert "uses 'f' from the enclosing function" in result.failure.message

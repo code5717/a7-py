@@ -70,8 +70,46 @@ main :: fn() {
         assert "const same: bool = (p == q);" in zig
         assert "const v: i32 = p.?.*;" in zig
         assert "const eq: bool = (p.?.* == 5);" in zig
-        assert "const neg: i32 = (-p.?.*);" in zig
+        assert "const neg: i32 = (-%p.?.*);" in zig
         assert "p.?.* +% 0" in zig
+
+    def test_auto_read_string_equality_and_float_division_lowering(self, tmp_path):
+        source = """
+eq_left :: fn(p: ref string, q: string) bool {
+    if p == nil { ret false }
+    ret p == q
+}
+
+neq_right :: fn(a: string, q: ref string) bool {
+    if q == nil { ret true }
+    ret a != q
+}
+
+same_ref :: fn(p: ref string, q: ref string) bool {
+    ret p == q
+}
+
+div_float :: fn(p: ref f64, q: f64) f64 {
+    if p == nil { ret 0.0 }
+    if q == 0.0 { ret 0.0 }
+    ret p / q
+}
+
+main :: fn() {
+    s: string = "hi"
+    x: f64 = 6.0
+    r1 := eq_left(s, "hi")
+    r2 := neq_right("hi", s)
+    r3 := same_ref(s, s)
+    r4 := div_float(x, 2.0)
+}
+"""
+        _, zig = expect_ok(source, tmp_path)
+        assert "std.mem.eql(u8, p.?.*, q)" in zig
+        assert "!std.mem.eql(u8, a, q.?.*)" in zig
+        assert "return (p == q);" in zig
+        assert "(p.?.* / q)" in zig
+        assert "@divTrunc" not in zig
 
     def test_scalar_ref_compound_assignment_between_two_refs(self, tmp_path):
         source = """

@@ -112,7 +112,7 @@ no Zig and pass in `test/test_type_set_aliases.py`). Open restrictions recorded
 at that snapshot:
 
 - Scalar-filled fixed-array initializers are rejected.
-- Direct `string.len` access is rejected.
+- Direct `string.len` access was rejected at that snapshot (later enabled via L81).
 - Top-level local `@type_set` aliases failed codegen at the 2026-09-19 snapshot (later repaired).
 
 [Coverage](coverage.md) lists further specification conflicts and unverified

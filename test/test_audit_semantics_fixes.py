@@ -307,6 +307,25 @@ main :: fn() {
     r1 := io.read_line(s)
     r2 := read_slice(buf[0..])
     r3 := read_len([1, 2, 3, 4])
+
+    initialized: [4]u8 = [0, 0, 0, 0]
+    r4 := io.read_line(initialized[0..])
+    initialized = [1, 2, 3, 4]
+    r5 := io.read_line(initialized[0..])
 }
 """
         expect_ok(source, tmp_path)
+
+    def test_literal_slice_variable_into_read_line_still_rejected(self, tmp_path):
+        source = """
+io :: import "std/io"
+
+main :: fn() {
+    bytes: [4]u8 = [0, 0, 0, 0]
+    ro :: [cast(u8, 0), cast(u8, 0), cast(u8, 0), cast(u8, 0)]
+    s := ro[0..]
+    _ := io.read_line(s)
+    r1 := io.read_line(bytes[0..])
+}
+"""
+        expect_exit(source, tmp_path, 6, "immutable array")

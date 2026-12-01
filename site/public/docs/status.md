@@ -75,9 +75,8 @@ Open compiler gaps tracked for V1 include:
   broader loop/callee field-alias tracking, stack-escape rejection, direct
   stack or inline `del`, and general lifetime proofs remain incomplete. See the
   [safety contract](https://github.com/code5717/a7-py/blob/master/docs/SAFETY_CONTRACT.md).
-- **Language restrictions**: scalar-filled fixed arrays, direct `string.len`
-  access, runtime generic dispatch, and closure capture lowering remain rejected
-  or incomplete.
+- **Language restrictions**: scalar-filled fixed arrays, runtime generic dispatch,
+  and closure capture lowering remain rejected or incomplete.
 - **Safety and indexing edges**: unresolved nil-call conditions, effectful
   indices, selected reference-array fields, `ref` slicing, and general
   reference-element ownership remain incomplete.

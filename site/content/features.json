@@ -454,7 +454,7 @@
  {
   "id": "spec-3-3-composite-types",
   "status": "limited",
-  "qualification": "See individual array, slice, struct, and reference restrictions. String .len and scalar-filled array initialization described by SPEC are rejected.",
+  "qualification": "See individual array, slice, struct, and reference restrictions. Scalar-filled array initialization described by SPEC is rejected; string .len is supported (L81).",
   "topic": "language/types",
   "evidence": [
    "https://github.com/code5717/a7-py/blob/master/docs/SPEC.md",
@@ -490,7 +490,7 @@
  {
   "id": "spec-strings",
   "status": "limited",
-  "qualification": "String slicing and iteration are verified. Direct string .len is rejected with a non-struct-field semantic error; a slice .len works.",
+  "qualification": "String slicing, iteration, and read-only string.len (L81) are verified in frontend and codegen checks; slice lifetime checks remain partial.",
   "topic": "language/arrays-strings",
   "evidence": [
    "https://github.com/code5717/a7-py/blob/master/docs/SPEC.md",
@@ -4835,12 +4835,12 @@
  {
   "id": "string-length-field",
   "title": "String .len",
-  "status": "unavailable",
-  "qualification": "Unavailable: text.len on string is rejected as field access on a non-struct type. A verified string slice has .len.",
+  "status": "supported",
+  "qualification": "Supported: text.len returns read-only usize byte length and feeds i < text.len indexing proofs (L81).",
   "topic": "language/arrays-strings",
   "evidence": [
-   "https://github.com/code5717/a7-py/blob/master/site/docs/reference-probes.json",
-   "https://github.com/code5717/a7-py/blob/master/docs/SPEC.md"
+   "https://github.com/code5717/a7-py/blob/master/docs/SPEC.md",
+   "https://github.com/code5717/a7-py/blob/master/test/test_l79_l80_l81_language_decisions.py"
   ]
  },
  {

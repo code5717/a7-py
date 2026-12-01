@@ -2069,7 +2069,11 @@ class TypeCheckingPass:
         symbol = self.symbols.lookup(const_name)
         if symbol:
             symbol.type = value_type
-        if node.value is not None and self._is_immutable_slice(node.value):
+        if (
+            isinstance(value_type, SliceType)
+            and node.value is not None
+            and self._is_immutable_slice(node.value)
+        ):
             self._immutable_slice_bindings.add(id(node))
             if symbol is not None and symbol.node is not None:
                 self._immutable_slice_bindings.add(id(symbol.node))
@@ -2212,7 +2216,11 @@ class TypeCheckingPass:
             )
             self.symbols.define(var_symbol)
             target_node = node
-        if node.value is not None and self._is_immutable_slice(node.value):
+        if (
+            isinstance(value_type, SliceType)
+            and node.value is not None
+            and self._is_immutable_slice(node.value)
+        ):
             self._immutable_slice_bindings.add(id(node))
             if target_node is not None:
                 self._immutable_slice_bindings.add(id(target_node))
@@ -2748,14 +2756,17 @@ class TypeCheckingPass:
             if target is not None:
                 self._bound_callback_values.add(id(target.node))
         if (
-            node.target is not None
+            isinstance(effective_lhs_type, SliceType)
+            and node.target is not None
             and node.target.kind == NodeKind.IDENTIFIER
             and node.value is not None
-            and self._is_immutable_slice(node.value)
         ):
             target = self.symbols.lookup(node.target.name or "")
             if target is not None and target.node is not None:
-                self._immutable_slice_bindings.add(id(target.node))
+                if self._is_immutable_slice(node.value):
+                    self._immutable_slice_bindings.add(id(target.node))
+                else:
+                    self._immutable_slice_bindings.discard(id(target.node))
 
     def visit_return_stmt(self, node: ASTNode) -> None:
         """Visit a return statement."""

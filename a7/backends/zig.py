@@ -653,6 +653,9 @@ class ZigCodeGenerator(CodeGenerator):
                 if item:
                     scopes[-1][item] = None
                 continue
+            if event == "record_fn":
+                nested.append((item, self._merge_nested_scopes(scopes)))
+                continue
             node = item
             if node is None:
                 continue
@@ -668,11 +671,10 @@ class ZigCodeGenerator(CodeGenerator):
                 for fn in block_fns:
                     if fn.name:
                         scopes[-1][fn.name] = fn
-                visible = self._merge_nested_scopes(scopes)
-                for fn in block_fns:
-                    nested.append((fn, dict(visible)))
                 for stmt in reversed(stmts):
-                    if stmt.kind != NodeKind.FUNCTION:
+                    if stmt.kind == NodeKind.FUNCTION:
+                        work.append(("record_fn", stmt))
+                    else:
                         work.append(("visit", stmt))
                 continue
             if kind in {NodeKind.VAR, NodeKind.CONST, NodeKind.TYPE_ALIAS}:
@@ -2761,7 +2763,7 @@ class ZigCodeGenerator(CodeGenerator):
             operand = (yield ("_emit_expr", (node.operand,)))
             op = node.operator
 
-            operand_type = self._type_map.get(id(node.operand))
+            operand_type = self._effective_expr_type(node.operand)
             integral = isinstance(operand_type, PrimitiveType) and operand_type.is_integral()
             literal = node.operand.kind == NodeKind.LITERAL
             if op == UnaryOp.NOT:
@@ -3431,7 +3433,11 @@ class ZigCodeGenerator(CodeGenerator):
             self._require_backend_approval(node, op.name.lower())
 
         # Special cases
-        if op in {BinaryOp.EQ, BinaryOp.NE} and self._is_string_type(self._type_map.get(id(node.left))):
+        left_effective = self._effective_expr_type(node.left)
+        right_effective = self._effective_expr_type(node.right)
+        if op in {BinaryOp.EQ, BinaryOp.NE} and (
+            self._is_string_type(left_effective) or self._is_string_type(right_effective)
+        ):
             # Zig compares slices by pointer; A7 compares strings by content.
             self._needs_std = True
             return f"{'!' if op == BinaryOp.NE else ''}std.mem.eql(u8, {left}, {right})"
@@ -3441,10 +3447,8 @@ class ZigCodeGenerator(CodeGenerator):
             return f"({left} or {right})"
         elif op == BinaryOp.DIV:
             # Use / for floating-point division, @divTrunc for integral division.
-            left_ty = self._type_map.get(id(node.left)) if node.left else None
-            right_ty = self._type_map.get(id(node.right)) if node.right else None
-            left_is_float = bool(left_ty and hasattr(left_ty, "is_floating") and left_ty.is_floating())
-            right_is_float = bool(right_ty and hasattr(right_ty, "is_floating") and right_ty.is_floating())
+            left_is_float = bool(left_effective and hasattr(left_effective, "is_floating") and left_effective.is_floating())
+            right_is_float = bool(right_effective and hasattr(right_effective, "is_floating") and right_effective.is_floating())
             if left_is_float or right_is_float:
                 return f"({left} / {right})"
             if self._divisor_may_be_minus_one(result_type, node.right):
@@ -3466,6 +3470,15 @@ class ZigCodeGenerator(CodeGenerator):
             return f"__a7_{helper}({self._emit_semantic_type(result_type)}, {left}, {right})"
         else:
             return f"({left} {zig_op} {right})"
+
+    def _effective_expr_type(self, node: Optional[ASTNode]):
+        """Return implicit auto-read referent type when marked, else the node type."""
+        if node is None:
+            return None
+        implicit_read = getattr(node, "implicit_ref_read_type", None)
+        if implicit_read is not None:
+            return implicit_read
+        return self._type_map.get(id(node))
 
     @staticmethod
     def _is_string_type(type_obj) -> bool:
