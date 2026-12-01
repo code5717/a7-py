@@ -206,3 +206,16 @@ def test_native_modules_are_excluded_from_non_zig_selection() -> None:
         "test_pipeline_native.py::",
     ):
         assert native_module not in proc.stdout
+
+
+def test_shared_zig_cache_creates_missing_parent_directories(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import conftest
+
+    nested = tmp_path / "missing-parent" / "zig-cache"
+    monkeypatch.setenv("A7_TEST_ZIG_CACHE", str(nested))
+    cache = conftest.shared_zig_cache()
+    assert cache == nested
+    assert (cache / "local").is_dir()
+    assert (cache / "global").is_dir()

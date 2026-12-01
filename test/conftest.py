@@ -81,8 +81,8 @@ def shared_zig_cache():
         os.environ[_ZIG_CACHE_ENV] = root
         atexit.register(shutil.rmtree, root, ignore_errors=True)
     path = Path(root)
-    (path / "local").mkdir(exist_ok=True)
-    (path / "global").mkdir(exist_ok=True)
+    (path / "local").mkdir(parents=True, exist_ok=True)
+    (path / "global").mkdir(parents=True, exist_ok=True)
     return path
 
 
