@@ -729,3 +729,15 @@ and true arguments with semantic exit 6. The true case must remain rejected.
 This expands acceptance and changes an explicit conservative-rejection test;
 isolated candidate acceptance is not approval. The user is being asked for
 this bounded disposition. No approval or production change is recorded.
+
+## Scalar reference auto-read, char-byte casts, and string.len, 2026-12-01
+
+Delegated (`"u decidee"`) after comparative research across Jai, Odin, and Zig:
+
+| # | Date | Area | Decision | Basis |
+| --- | --- | --- | --- | --- |
+| L79 | 2026-12-01 | Scalar `ref T` reads | Auto-read non-nil scalar `ref T` in typed value contexts (`p.?.*`); keep `q := p`, `p == nil`, `p == q`, `del p`, `ref T` arguments, and untyped `io` `{}` format arguments as reference operations | Completes L6/L21 without adding `&`/`*`/`^`/`.*` syntax while preserving `019_literals.a7` (`nil = null`); fixes `heap_scalar_write_through` (`test_stage_boundary.py`) |
+| L80 | 2026-12-01 | `char` conversions | Allow `cast(u8, ch)`, `cast(char, byte_u8)`, and `0..=255` range-proven `cast(char, int_expr)`; keep `char` distinct from `u8` and arithmetic without casts rejected (L72b) | Matches Odin's `rune`/`u8` separation and L72b's `"without a cast"` expectation |
+| L81 | 2026-12-01 | String length | Expose read-only `s.len` (`usize`) on `string`, tracking UTF-8 literal byte lengths and `i < s.len` bounds proofs | Matches `[]T.len`, Jai `s.count`, Odin `len(s)`, and Zig `s.len` |
+
+Compatibility impact: L79 and L81 only accept previously rejected programs (`io.println("{}", p)` continues formatting the reference, while `v: i32 = p` or `p + 0` reads the scalar). L80 keeps `ch + 1` rejected and accepts explicit `cast(u8, ch)` and `cast(char, b)` (`test/test_cast_safety_matrix.py` updated for the new `char` cast rules). All three remain open to reversal.

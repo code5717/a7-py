@@ -141,11 +141,10 @@ Lexed but unused (kept for future use, rejected or ignored by the parser):
 let        int        uint       float
 ```
 
-Not keywords: `cast`, `const`, `self`, `size_of`, `type`, `using`, and `var`
-lex as ordinary identifiers even though older drafts of this table listed
-them. `using import "p"` and `cast(T, v)` work through identifier matching,
-not keyword tokens. `not` is a keyword (prefix negation) that older drafts
-of this table omitted. See PAR-22 in `docs/audits/2026-09-16/compiler/parser.md`.
+`cast`, `const`, `self`, `size_of`, `type`, `using`, and `var` lex as ordinary
+identifiers, not keywords. `using import "p"` and `cast(T, v)` match
+identifiers in the parser rather than keyword tokens. `not` is a keyword for
+prefix negation. See PAR-22 in `docs/audits/2026-09-16/compiler/parser.md`.
 
 ### 2.5 Operators and Punctuation
 
@@ -180,10 +179,11 @@ error, so `0...5` never lexes. Use `..` for slice bounds. Variadic
 parameter spellings that reuse `..` are cut (§6.6). `?` likewise has no
 token and is rejected as an unexpected character.
 
-Write ASCII after `@` and `$`. Their continuation checks accept Unicode
-alphanumerics (for example, `@café` lexes as one builtin token), unlike
-identifier starts, which require ASCII. Non-ASCII spellings there have no
-defined meaning.
+Write ASCII names after `@` and `$`. Unlike ordinary identifiers (which require
+an ASCII letter or `_` start), `$` accepts any Unicode letter after `$` with
+Unicode alphanumeric or `_` continuation, and `@` accepts any Unicode
+alphanumeric or `_` (including digits such as `@123`). Non-ASCII or numeric
+`@`/`$` spellings have no defined meaning.
 
 Float `%` is remainder with a quotient truncated toward zero. Its nonzero result
 has the dividend's sign. Constant folding follows the same rule as generated
@@ -266,13 +266,13 @@ trailing `1.` before anything else is the float `1.`.
 "Plain string"
 ```
 
-Accepted escapes in character and string literals are `\n`, `\t`,
-`\r`, `\\`, `\'`, `\"`, `\0`, and `\xHH`. Any other backslash escape
-(including `\b`, `\f`, `\v`, and `\a`) is a lexical error. `\xHH`
-needs exactly two hex digits (`\x4` is rejected). The tokenizer accepts
-any two hex digits. A character literal holds one code point from 0 through
-255; a larger code point is a lexical error. This byte range is checked by
-[`test_char_literal_errors.py`](../test/test_char_literal_errors.py).
+Accepted escapes in character and string literals are `\n`, `\t`, `\r`, `\\`,
+`\'`, `\"`, `\0`, and `\xHH`. Any other backslash escape (`\b`, `\f`, `\v`,
+`\a`, and others) is a lexical error. `\xHH` requires two hex digits (`\x4` is
+rejected). A character literal holds one code point from 0 through 255; a larger
+code point is a lexical error.
+[`test_char_literal_errors.py`](../test/test_char_literal_errors.py) checks this
+byte range.
 
 String literals hold at most 32,767 characters including both quote
 characters. Longer literals are a lexical error.
@@ -288,9 +288,8 @@ false
 nil
 ```
 
-**Usage**: `nil` can **only** be used with reference/pointer types (`ref T`). It represents a null pointer.
-
-**Invalid**: Arrays, structs, primitives, and other value types cannot be assigned `nil`.
+`nil` represents a null pointer and applies only to reference types (`ref T`).
+Value types (primitives, arrays, structs, unions, and enums) cannot hold `nil`.
 
 ```a7
 // Valid: nil with reference types
@@ -349,15 +348,17 @@ A7's type system consists of:
 | `f64`    | 8           | IEEE 754 double |
 | `char`   | 1           | Byte character (0-255) |
 
-**Note**: `isize` and `usize` are platform-dependent types:
-- On 32-bit platforms: 4 bytes (same as i32/u32)
-- On 64-bit platforms: 8 bytes (same as i64/u64)
+`isize` and `usize` match the target platform's pointer width:
+- 32-bit platforms: 4 bytes (same as `i32` and `u32`)
+- 64-bit platforms: 8 bytes (same as `i64` and `u64`)
 
-Use `usize` for sizes, lengths, capacities, allocation byte counts, and array/slice/string indices. It is the memory-shape integer and maps directly to Zig `usize`.
+Use `usize` for sizes, lengths, capacities, allocation byte counts, and array,
+slice, and string indices. It maps directly to Zig `usize`.
 
-Use `isize` only for signed pointer-sized offsets or differences between positions. It exists for pointer-adjacent signed math, not as the default signed integer type.
-
-Use fixed-width integers such as `i32`, `i64`, `u32`, or `u64` when the data itself has that width or range. Small arithmetic examples may use `i32`; counters and indexes should usually use `usize`.
+Use `isize` only for signed pointer-sized offsets or position differences; do
+not use it as a general-purpose signed integer. Use fixed-width integers
+(`i32`, `i64`, `u32`, `u64`) when data has a fixed width or range; counters and
+indices should normally use `usize`.
 
 ### 3.3 Composite Types
 
@@ -374,40 +375,37 @@ c: [4]f64
 c = a + b
 ```
 
-`T.len` and `T.element` are proposed type introspection, not implemented
-array properties. Create a slice to read its `.len`; the checker currently
+`T.len` and `T.element` are proposed introspection features, not implemented
+array properties. Slice an array to read `.len`; the compiler currently
 provides `.len` and `.ptr` on slice values, not fixed-array values.
 
-Indexing through `ref [N]T` uses the declared fixed-array length and requires a
-non-nil reference proof as well as a bounds proof. Supported operations read
-primitive elements or update them with simple or compound assignment, including
-nested fixed arrays and `usize` indices with a proven bound. The Zig backend
-keeps the optional reference and unwraps it at the indexed use.
+Indexing through `ref [N]T` uses the declared fixed-array length and requires
+both a non-nil reference proof and a bounds proof:
 
-Known calls, forwarding and stable unwritten, uncaptured local callable copies
-retain indexed access requirements. Borrowed arrays and guards that avoid the
-access on nil remain valid. Reachable nil accesses and out-of-bounds indices
-fail at semantic exit 6, in executable and library modes.
-
-Resolved functions whose body contains one Boolean-literal return supply indexed
-guard facts. This covers direct and forwarded calls and stable unwritten,
-uncaptured local aliases. The checker preserves call and argument evaluation;
-indexed uses retain optional-reference unwraps. Conditional, effectful and
-deferred helpers remain unknown.
-
-Eligible local Boolean cells and value parameters supply indexed guard facts
-from bare or negated conditions and comparisons with Boolean literals. Early
-returns retain the surviving branch fact; copies retain their evaluated value.
-Captured or reference-exposed cells, fields and globals are excluded. Assignments
-replace facts; joins require matching values. Loop write invalidation also
-clears affected Boolean facts.
-True or unknown guards with nil reject at semantic exit 6. An unguarded symbolic
-`read(nil, b)` wrapper still rejects even if its only caller passes false.
-Effectful index expressions, indexing through selected reference-array fields,
-mutable or captured callable origins, ref slicing and general reference-element
-ownership
-remain outside this support. Access requirements do not certify that a function
-is pure or that its effects are fully modeled.
+- **Supported operations**: reading primitive elements and updating them with
+  simple or compound assignment, including nested fixed arrays and `usize`
+  indices with a proven bound. The Zig backend keeps the optional pointer and
+  unwraps it at the indexed access. Reachable nil accesses and out-of-bounds
+  indices fail at semantic exit 6 in both executable and library modes.
+- **Callee and guard sources**: known direct or forwarded calls and unmodified,
+  uncaptured local callable aliases keep their indexed access requirements.
+  Borrowed arrays and guards that skip the access on `nil` remain valid.
+  Resolved helper functions whose body is one Boolean-literal `ret` supply
+  indexed guard facts across direct calls, forwarded calls, and unmodified,
+  uncaptured local aliases (preserving call and argument evaluation while
+  keeping optional-pointer unwraps at indexed uses). Eligible local `bool`
+  variables and value parameters supply guard facts from bare or negated
+  conditions and Boolean-literal comparisons. Early returns keep the surviving
+  branch fact, copies keep their evaluated value, assignments replace facts,
+  branch joins require matching values, and loop writes clear affected facts.
+- **Rejections and exclusions**: true or unknown guards paired with `nil` fail
+  at semantic exit 6. An unguarded symbolic `read(nil, b)` wrapper still fails
+  even if its only caller passes `false`. Conditional, effectful, and deferred
+  helpers remain unknown, and captured, `ref`-exposed, field, and global
+  booleans are excluded. Effectful index expressions, indexing through
+  selected reference-array fields, mutable or captured callable origins, `ref`
+  slicing, and general reference-element ownership remain unsupported. Access
+  requirements do not certify that a function is pure or model all effects.
 
 #### Slices
 ```a7
@@ -447,6 +445,7 @@ string :: struct {
     ptr: ref u8
     len: usize
 }
+// `name.len` returns `usize` (read-only) and supports `if i < name.len` bounds guards.
 ```
 
 #### References (Pointers)
@@ -498,7 +497,7 @@ same_value: i32 = value.i
 // Tagged union (discriminated)
 Outcome :: union(tag) {
     ok: i32
-    err: string
+    err: i32
 }
 ```
 
@@ -506,8 +505,9 @@ Untagged unions use `Type{field: value}` literals with exactly one named field.
 The named field must exist and its value must be assignable to that field type.
 Field access type-checks against the declared union fields. Tagged unions
 match through leading-dot arms: `case .tag:` tests the tag and
-`case .tag(name):` binds a copy of the payload (see §5.2). Only
-copyable payloads bind.
+`case .tag(name):` binds a copy of the payload (see §5.2). Only payloads
+without strings can bind by value; variants that hold a `string` require
+tag-only `case .tag:` arms.
 
 #### Enums
 ```a7
@@ -632,15 +632,16 @@ can_exit := !running and cleanup_done
 
 ### 4.2.1 Untyped numeric constants
 
-This section describes implemented exact arithmetic and destination fitting.
-See [the packet](plan/packets/P-TYP-forward-globals.md) for the approved contract
-and Appendix C for enforced accounting limits and the remaining emission requirement.
+This section describes exact constant arithmetic and destination fitting. See
+[the packet](plan/packets/P-TYP-forward-globals.md) for the approved contract
+and [Appendix C](#appendix-c-implementation-limits) for resource limits and the
+remaining emission requirement.
 
-Numeric literals and numeric `::` bindings made entirely from supported constant
-expressions retain their exact value until a use needs a concrete type. A use
-does not choose a type for other uses of the same constant. Global dependencies
-resolve before function bodies, so declaration order does not change fitting.
-Local declarations keep their existing visibility rules.
+Numeric literals and `::` constants built from supported constant expressions
+keep their exact value until a context requires a concrete type. One use never
+fixes the type for other uses of the same constant. Global constants resolve
+before function bodies, so global declaration order does not change fitting;
+local declarations keep normal lexical visibility rules.
 
 ```a7
 RATE :: 2.0
@@ -649,61 +650,63 @@ wide: i64 = RATE
 runtime := RATE       // Concrete f64
 ```
 
-An integer destination accepts a constant only when its value is integral and
-within range. `2.0` fits `i32`; `2.5`, `256` into `u8`, and `-1` into `usize`
-reject. Implicit fitting never truncates or wraps. `usize` and `isize` use the
-compilation target's pointer width.
+**Destination fitting:**
 
-Runtime float-to-integer conversion still requires an explicit checked
-cast, and the range proof is literal-only: the safety pass accepts a
-`FLOAT`-literal operand that is finite, integral, and within the target
-range (`a7/passes/safety.py:1036-1043`, enforced at lines 903-904) and
-rejects anything else with "float-to-int cast requires finite integral
-range proof". The backend lowers an approved cast to `@intFromFloat`
-(`zig.py:2047`). Non-literal float-to-int proofs are future work; no
-program relying on them is accepted today.
+- **Integer destinations**: accept a constant only when its value is integral
+  and fits the target range (`usize` and `isize` use the target pointer width).
+  `2.0` fits `i32`; `2.5`, `256` into `u8`, and `-1` into `usize` fail.
+  Implicit fitting never truncates or wraps.
+- **Runtime float-to-integer casts**: require an explicit checked `cast(T, x)`.
+  The safety pass accepts only a `FLOAT` literal that is finite, integral, and
+  within the target range (`a7/passes/safety.py:1036-1043`, enforced at lines
+  903-904), and rejects anything else with `"float-to-int cast requires
+  finite integral range proof"`. The Zig backend lowers approved casts to
+  `@intFromFloat` (`zig.py:2047`). Non-literal float-to-int proofs are future
+  work; no program relying on them is accepted today.
+- **Float destinations**: round the exact value directly to `f32` or `f64`
+  (round-to-nearest, ties-to-even). Signed zero, subnormals, and underflow to
+  zero are preserved; finite values that round to infinity fail. Ordinary typed
+  math calls still keep their concrete result types and can produce infinity or
+  NaN (for example, `INF :: math.exp(1000.0)` after importing `std/math` as
+  `math`).
+- **Default concrete types**: inferred runtime bindings, formatting, and
+  unconstrained generics default to `i32` (integer category) or `f64` (float
+  category). Annotate large literals explicitly (such as
+  `value: i64 = 9007199254740993`) before formatting. Annotated variables,
+  fields, parameters, returns, and aggregate elements fit directly to their
+  declared type. Array lengths and indices require an integral value fitting
+  `usize`. Numeric `match` patterns fit the subject type.
 
-A float destination rounds the exact value directly to `f32` or `f64`, nearest
-with ties to even. It preserves signed zero and permits subnormal values and
-underflow to zero. A finite value that would round to infinity rejects. Ordinary
-typed math calls can still produce infinity or NaN. For example,
-`INF :: math.exp(1000.0)` retains the call's concrete result type after importing
-`std/math` as `math`.
+**Wholly untyped constant arithmetic:**
 
-Wholly untyped arithmetic uses exact values. `+`, `-` and `*` do not wrap or round.
-With integer-category operands, `/` truncates toward zero. A floating-category
-operand makes `/` exact rational division. Thus `5 / 2` is 2 even when assigned
-to `f64`, while `5.0 / 2` is 2.5. Remainder is `a - trunc(a / b) * b`. Division
-and remainder by zero reject: the float case as a constant error, the
-integer case through the divisor proof. A floating zero result keeps the
-IEEE sign: `0.0 * -1.0` is negative zero. Comparisons use exact values, so
-`0.1 + 0.2 == 0.3` is true. `1e400 == 1e400` can be true without fitting either
-operand to `f64`.
+- `+`, `-`, and `*` compute exact values without wrapping or rounding.
+- `/` truncates toward zero when both operands are integer-category (`5 / 2` is
+  `2`, even when assigned to `f64`), and computes exact rational division when
+  either operand is float-category (`5.0 / 2` is `2.5`).
+- `%` computes `a - trunc(a / b) * b`. Division or remainder by zero fails:
+  float division by zero is a constant error, and integer division by zero
+  fails the divisor proof.
+- Floating zero preserves IEEE sign (`0.0 * -1.0` is `-0.0`).
+- Comparisons evaluate exact values (`0.1 + 0.2 == 0.3` is true, and
+  `1e400 == 1e400` is true without fitting either operand to `f64`).
+- Bitwise operators require integer-category operands (`2.0` stays in the
+  floating category even though its value is integral). Shifts require a
+  nonnegative integer-category count: `<<` multiplies by a power of two, and
+  `>>` preserves sign (`-3 >> 1` is `-2`). Bitwise `~` is typed-only and does
+  not fold on untyped constants.
+- A float literal whose exponent exceeds 4,096 in magnitude fails at semantic
+  exit 6 before exact-value construction. See
+  [Appendix C](#appendix-c-implementation-limits) for component, work,
+  retention, and dependency limits.
 
-Untyped bitwise operations require integer-category operands. A spelling such
-as `2.0` remains in the floating category even though its value is integral.
-Untyped shifts require a nonnegative integer-category count. Left shift
-multiplies exactly by a power of two; right shift preserves the sign, so
-`-3 >> 1` is -2. Bitwise `~` is a typed operator and is not folded as an
-untyped constant. Compiler resource limits still apply. A float literal exponent
-whose absolute magnitude exceeds 4,096 exits 6 before exact-value construction.
-This remains a semantic check. Component, work, retention and dependency limits
-are listed in [Appendix C](#appendix-c-implementation-limits).
+**Mixed typed and untyped operations:**
 
-An inferred runtime value defaults to `i32` for the integer category or `f64`
-for the floating category. Formatting and generic inference without a concrete
-numeric expectation use those same defaults. A large integer needs an explicit
-destination, such as `value: i64 = 9007199254740993`, before formatting.
-Annotated variables, fields, parameters, returns and aggregate elements fit
-directly to their declared type. Array lengths and indices require an integral
-value fitting `usize`. Numeric patterns fit to the subject type.
-
-Typed values remain typed. At a mixed numeric operation, fit the untyped operand
-to its concrete peer before applying the existing typed operation. This keeps
-typed floating arithmetic and typed integer wrapping distinct from exact
-constant arithmetic. Runtime float-to-integer conversion still requires an
-explicit checked cast. `cast(T, value)` first gives an untyped operand its
-category default, then applies the existing cast rules.
+Typed values keep their concrete type. When an operation mixes a typed operand
+and an untyped constant, the compiler fits the untyped operand to its peer's
+type before applying the typed operation. This keeps typed float arithmetic
+and typed integer wrapping separate from exact constant arithmetic. `cast(T,
+value)` first gives an untyped operand its category default (`i32` or `f64`),
+then applies the normal cast rules.
 
 ### 4.3 Expression Categories
 
@@ -726,7 +729,7 @@ semantic support. Use explicit functions such as `length(vec)`.
 - Logical NOT: `!flag`
 - Bitwise NOT: `~bits`
 
-**Note**: Logical operators use keywords:
+Logical operators use keywords for AND and OR:
 - `and` for logical AND (not `&&`)
 - `or` for logical OR (not `||`)
 - `!` for logical NOT
@@ -746,12 +749,15 @@ Precedence (highest to lowest):
 
 #### Cast Expressions
 ```a7
-// Explicit cast
+// Explicit numeric and char <-> u8 casts
 x := cast(f64, 42)
+b := cast(u8, 'A')
+c := cast(char, b)
 
 // Generic cast
 y := cast(T, value)
 ```
+`cast(Type, value)` converts primitive numeric types when range-proven, `char` to `u8`, `u8` to `char`, and integer expressions proven in `0..=255` to `char`.
 
 ---
 
@@ -792,9 +798,10 @@ if (x > 0 and x < 100) or (y > 0 and y < 100) {
 }
 ```
 
-Struct literals are not parsed in `if`/`while` conditions, even nested inside
-call arguments: bind the value first (`p := Pt{x: 1}`) and test the variable.
-See STATUS Known Gaps.
+Bare struct literals are not parsed at the top level of an `if` or `while`
+condition because `{` opens the body. Wrap the expression in parentheses, pass
+it inside a call (`if check(Pt{x: 1}) {}`), or bind a variable first
+(`p := Pt{x: 1}`). See [Status](STATUS.md).
 
 ### 5.2 Pattern Matching
 
@@ -822,7 +829,7 @@ match x {
 }
 
 // Match on tagged-union tags with leading-dot arms
-r := Result{ok: 1}
+r := Outcome{ok: 1}
 out := match r {
     case .ok(v): v + 1    // binds a copy of the payload
     case .err(e): e
@@ -830,8 +837,7 @@ out := match r {
 
 // A bare tag tests without binding; else opts out of exhaustiveness
 match r {
-    case .ok(v): print(v)
-    case .err(e): print(e)
+    case .ok: print("ok")
     else: print("other")
 }
 
@@ -844,31 +850,31 @@ score :: fn(x: i32) i32 {
 ```
 
 An identifier pattern refers to an existing visible symbol when one exists,
-which preserves constant/value-pattern matching. If no visible symbol with that
-name exists, the pattern is an undefined-name error (semantic exit 6). Silent
-capture of bare undefined identifiers is rejected; use `_` for a wildcard and
-read the scrutinee in the arm when a binding is needed. Tagged-union payload
-bindings still use `case .tag(name):`.
+preserving constant and value matching. If no visible symbol matches, the
+pattern fails at semantic exit 6 as an undefined name. Bare undefined
+identifiers never capture silently; use `_` for a wildcard and read the
+scrutinee in the arm body when needed. Tagged-union payload bindings use
+`case .tag(name):`.
 
-A leading-dot arm names a tag of the scrutinee's tagged union type.
-`case .tag:` tests the tag without binding. `case .tag(name):` binds
-a copy of the payload to a branch-local immutable. There is no
-`.tag(_)` form. A bare `case tag:` over a tagged union is an exit-6
-error; write the dot. A match with uncovered tags and no `else`
-reports one exit-6 error listing each missing tag. Only copyable
-payloads bind: binding a `string` payload exits 6. Test-only arms over
-owning payloads stay allowed. Untagged unions and non-union
-scrutinees keep the prior rules.
+Leading-dot arms match a tagged union's tags: `case .tag:` checks the tag
+without binding, and `case .tag(name):` binds a copy of the payload to an
+immutable branch-local variable. `.tag(_)` is not supported. Omitting the dot
+(`case tag:`) on a tagged union fails at semantic exit 6. A `match` with
+uncovered tags and no `else` fails at semantic exit 6 and lists each missing
+tag. Only payloads without strings can bind by value: binding a `string` or
+string-containing payload fails at semantic exit 6, though tag-only
+`case .tag:` arms over those variants remain valid. Untagged unions and
+non-union scrutinees keep standard pattern rules.
 
-Generic numeric literals, named exact constants and range endpoints fit each
-concrete subject type before overlap checking. The checker retains the defining
-scope and checks each instantiation separately. Float patterns round directly
-to the concrete width. Runtime range endpoints require a numeric or character
-subject. Deferred checks require a supported generic callable origin.
+In generic functions, numeric literals, named exact constants, and range
+endpoints fit each concrete subject type before overlap checking, using the
+defining scope. Float patterns round directly to the concrete float width.
+Runtime range endpoints require a numeric or `char` subject. Deferred pattern
+checks require a supported generic callable origin.
 
 A statement `match` stores its `else` body as a statement list (`else_case`);
-an expression `match` stores one expression (`else_expr`). JSON output exposes
-both field names. See STATUS Known Gaps.
+an expression `match` stores one expression (`else_expr`). AST JSON output
+exposes both fields. See [Status](STATUS.md).
 
 ### 5.3 Loops
 
@@ -900,10 +906,10 @@ for i, value in array {
 // The index variable `i` has type `usize`.
 
 // Range over slice
-for char in string[2..5] {
-    print(char)
+for ch in text[2..5] {
+    print(ch)
 }
-// string[2..5] has type []char.
+// text[2..5] has type []char.
 
 // Complex conditions using and/or
 while running and not should_exit() {
@@ -1008,11 +1014,11 @@ f :: fn(a: $T) $T where T: @type_set(i32, i64) {
 #### Nested functions
 
 A function may declare and call a nested function that captures no enclosing
-locals or parameters. Each nested body receives type and control-flow checks.
-The Zig backend emits these functions at file scope under distinct names.
-Reading an enclosing local or parameter currently fails during code generation
-with exit 7 and advice to pass it as a parameter. A nested function's own
-parameter may reuse an enclosing name.
+locals or parameters. The compiler runs type and control-flow checks on each
+nested body, and the Zig backend emits these functions at file scope under
+distinct names. Reading an enclosing local or parameter fails during code
+generation with exit 7 and advice to pass it as a parameter. A nested
+function's own parameter may reuse an enclosing name.
 
 ```a7
 outer :: fn(k: i32) i32 {
@@ -1021,7 +1027,7 @@ outer :: fn(k: i32) i32 {
 }
 ```
 
-Returning a capture-free nested function as a function value is also supported.
+Functions can also return capture-free nested functions as values.
 See [`test_nested_functions.py`](../test/test_nested_functions.py) and
 [`test_nested_function_codegen.py`](../test/test_nested_function_codegen.py).
 
@@ -1067,23 +1073,26 @@ factorial_iter :: fn(n: i32) i32 {
 
 ### 6.3 Function Parameter Immutability
 
-**All value function parameters in A7 are immutable by design.** `ref`
-parameters can mutate the caller's storage, but the reference binding itself is
-compiler-managed and not exposed as an assignable pointer value. The Zig
-backend lowers a `ref T` parameter to the optional pointer `?*T`. Reference
-values pass through calls without a boundary unwrap. Field access and supported
-mutation through the reference unwrap at each use. Nil comparisons remain valid
-inside the function. A literal `nil` argument is accepted when a supported callee
-guard avoids the reference read; this does not establish complete checking of
-all nil call effects.
+All value parameters in A7 are immutable. `ref` parameters can mutate the
+caller's storage, while the reference binding itself is compiler-managed and
+never exposed as an assignable pointer value. The Zig backend lowers `ref T`
+to `?*T`. References pass through calls without a boundary unwrap, and field
+access or supported mutation unwraps at each use.
 
-Writes through a concrete numeric reference use the referent's existing
-assignment rules. Exact numeric constants fit the destination when in range and
-integral where required. For example, a guarded `ref usize` accepts `n = 3` and
-`n = 3.0`. A typed `i32` value assigned there remains incompatible and reports
-an assignment type mismatch. These rules also apply to numeric compound writes;
-operator requirements still apply. Reference and nil assignments keep existing
-binding rules. They do not copy scalar values through references.
+Inside a function, `nil` comparisons are always valid. A call passing literal
+`nil` succeeds when a supported callee guard avoids reading the reference;
+this does not prove all `nil` call effects across arbitrary programs.
+
+Writes through a concrete numeric `ref` follow the referent's assignment rules:
+exact constants fit when in range (and integral for integer types). For
+example, a guarded `ref usize` accepts `n = 3` and `n = 3.0`, while assigning a
+typed `i32` fails with a type mismatch. The same rules apply to compound
+assignments (`+=`, `-=`, and others). Reference and `nil` assignments keep
+normal binding rules (`q := p`, `p == nil`, `p == q`, `del p`, `ref T`
+arguments, and untyped `io` `{}` format arguments stay reference operations),
+while typed value contexts (typed bindings, arithmetic, ordered comparisons,
+`ret`, scalar call parameters, `cast`, and boolean conditions) automatically read
+non-nil primitive `ref T` values.
 
 ```a7
 set_three :: fn(n: ref usize) {
@@ -1214,13 +1223,14 @@ sum :: fn(values: []i32) i32 {
 
 ### 7.1 Generic System Design
 
-A7 uses a simple generic system where type parameters are compile-time constants with **inline declaration syntax**.
+A7 generics use compile-time type parameters declared inline with `$T`.
 
-**Core Principles:**
-- `$T` is used **inline** within type expressions to declare and reference generic types
-- The same `$T` syntax is used everywhere - no separate declaration vs reference syntax
-- Generic types are inferred from usage context at compile time
-- Constraints are a semantic analysis feature for declared generic functions
+**Core principles:**
+- `$T` declares and references a type parameter inline within type expressions.
+- Write `$T` in both places rather than separate declaration and use syntax.
+- Concrete types are inferred from usage context at compile time.
+- Type-set constraints are checked semantically on declared generic functions
+  and generic record types.
 
 **Generic Type Parameter Syntax Rules:**
 - Must start with `$` followed immediately by a letter (a-z, A-Z)
@@ -1256,31 +1266,28 @@ first :: fn(arr: []$T) $T {
 }
 ```
 
-Generic local initializers must fit each concrete instantiation. This includes
-literal arrays and scalar `if`/`match` results. Branches containing array
-literals do not yet receive every nested contextual fit. For example, `z: $T = 0` cannot be
-instantiated as `string`, and a branch producing 300 cannot fit an i8 destination.
-A typed integer value does not gain an implicit narrowing conversion merely
-because another branch is an untyped constant.
+**Instantiation and callback rules:**
 
-A declared fixed-array initializer such as `values: [2]$T = [1, 2]` checks
-its elements after substituting the concrete type. An i8 instantiation accepts
-1 and 2, but rejects 128. Array length mismatches still reject before
-instantiation. A concrete wrapper that calls this generic function with i8
-retains those checks through ordinary function aliases and parameters.
-An unrelated generic parameter does not reopen a fully concrete initializer
-check. If either the source or destination element type remains unresolved,
-the initializer still requires a supported callable origin. Direct calls and
-qualifying immutable local aliases preserve these checks. Unsupported escapes
-of a newly deferred initializer reject at semantic exit 6; this does not add
-general runtime generic dispatch or implicit typed narrowing.
-
-A function-valued parameter has the concrete signature selected by its enclosing
-instantiation. Calls through its local aliases, assignments and `if`/`match`
-selections keep that signature. They do not infer a fresh type parameter at each
-callback call. Generic function declarations remain separate: aliasing one does
-not bind its otherwise unresolved type parameters. Callback provenance through
-record fields and array elements remains incomplete; see [Status](STATUS.md).
+- Generic local initializers must fit each concrete instantiation, including
+  literal arrays and scalar `if`/`match` results. (Branches holding array
+  literals do not yet receive every nested contextual fit.) For example,
+  `z: $T = 0` rejects `string`, and a branch producing `300` rejects `i8`.
+  A typed integer branch never narrows implicitly because another branch
+  is an untyped constant.
+- Fixed-array initializers such as `values: [2]$T = [1, 2]` check elements
+  after substituting the concrete type (accepting `i8`, rejecting `128`), while
+  array length mismatches reject before instantiation. Concrete callers keep
+  these checks across ordinary function aliases and parameters. Fully concrete
+  initializers are not re-checked for unrelated generic parameters. Deferred
+  initializers with unresolved element types require a supported direct call
+  or qualifying immutable local alias; unsupported escapes fail at semantic
+  exit 6 without adding runtime generic dispatch or implicit typed narrowing.
+- A function-valued parameter takes one concrete signature per enclosing
+  instantiation. Calls through its local aliases, assignments, and `if`/`match`
+  selections keep that signature rather than inferring a fresh type parameter
+  at each callback call. Aliasing a generic declaration does not bind its
+  unresolved type parameters. Callback provenance through record fields and
+  array elements remains incomplete; see [Status](STATUS.md).
 
 ### 7.2 Generic Types
 
@@ -1318,13 +1325,13 @@ TResult :: union(tag) {
 r := TResult(i32, string){ok: 1}
 ```
 
-A generic `union(tag)` takes its concrete types positionally, in field
-order: `TResult(i32, string)` binds `$T` to `i32` and `$E` to
-`string`. Field access on the instance resolves to the bound type. A
-wrong field type or an unknown field exits 6. Conflicting `$T`
-bindings at one call site exit 6 (`GENERIC_PARAM_MISMATCH`). Generic
-enums are out of scope: enum variants have no payload types to specialize.
-Use a tagged union for payload-bearing alternatives.
+A generic `union(tag)` takes its concrete types positionally in field order:
+`TResult(i32, string)` binds `$T` to `i32` and `$E` to `string`. Field access on
+the instance resolves to the bound type. A wrong field type or unknown field
+fails at semantic exit 6, and conflicting `$T` bindings at one call site fail
+at semantic exit 6 (`GENERIC_PARAM_MISMATCH`). A7 does not support generic
+enums because enum variants carry no payload types; use a tagged union for
+payload-bearing alternatives.
 
 `$N` value parameters accept their declared scalar kind, including `usize`,
 `bool`, and small integer types. Structs and unions instantiate from named
@@ -1389,27 +1396,27 @@ unknown names, duplicate bounds, bounds on value params, non-set
 bounds, and `where` on enums exit 6.
 
 A constrained generic argument satisfies another constraint only when every
-type admitted by its nonempty source constraint belongs to the destination set.
-For example, `Float` satisfies `Numeric`; `Numeric` does not satisfy `Float`. An
-unconstrained argument does not satisfy a constrained destination. These rules
+type in its nonempty source set belongs to the destination set: `Float`
+satisfies `Numeric`, while `Numeric` does not satisfy `Float`. An
+unconstrained argument cannot satisfy a constrained destination. These rules
 apply to function calls, constrained struct or union construction, and nominal
-type annotations. An annotation such as `b: Box(i32)` exits 6 when `Box` requires
-`Float`, including in unused signatures, fields and type aliases. Argument count
-and type/value-kind errors retain their own diagnostics.
+type annotations. An annotation such as `b: Box(i32)` fails at exit 6 when
+`Box` requires `Float`, including in unused signatures, fields, and type
+aliases. Argument count and type/value-kind errors keep their own diagnostics.
 
 Record constraints resolve in their defining file after named type aliases are
-registered. A type-set member may name a later type alias; declaration order
-does not capture an incomplete set. Imported annotations use the owner's
-constraints, and generic record fields use their declaring record's bounds.
+registered, so a type-set member may name a later type alias without capturing
+an incomplete set. Imported annotations use the owner's constraints, and generic
+record fields use their declaring record's bounds.
 
 ### 7.4 Generic Specialization
 
-Immutable aliases whose copy chain is never reassigned, passed by reference or
-captured by another function retain concrete body obligations for same-file,
-imported, module-global and selected-import origins. Parameter, mutable,
-captured and aggregate origins remain incomplete when the chain is not
-analyzable. This bounded repair does not provide general runtime dispatch for
-generic declarations. See [Status](STATUS.md) for the qualification boundary.
+Immutable aliases to generic functions keep concrete instantiation checks
+across same-file, imported, module-global, and selected-import definitions when
+the alias copy chain is never reassigned, passed by `ref`, or captured.
+Parameter, mutable, captured, and aggregate origins remain incomplete when
+the chain cannot be traced. This bounded support does not add runtime generic
+dispatch; see [Status](STATUS.md).
 
 ```a7
 identity($T) :: fn(value: $T) $T {
@@ -1512,57 +1519,58 @@ through `std.heap.page_allocator`. Allocation failure behavior is unchanged.
 
 Current implementation:
 
-1. `new` and `del` parse, type-check, and lower for the implemented backends.
-2. `del` is validated for reference-like values. Direct reference aliases share
-   allocation deletion state; repeated deletion and reads after deletion fail
-   until reassignment to a fresh allocation. On represented straight-line and
-   conditional paths, tracked fixed-array reference elements retain allocation
-   identity through literal indices. Array copies preserve referent identities
-   in independent slot cells.
-   Replacing a slot does not retarget a saved reference. A read or deletion of a
-   known deleted allocation through a tracked element fails at semantic exit 6.
-   This tracking does not supply a nonnil proof. Computed indices, slice elements
-   and uncertain joins do not gain general lifetime analysis. Eligible loop
-   counters retain facts across represented readonly calls, returned-reference
-   forwarding and writes to distinct owned storage. Primitive projected lvalues
-   passed to reference parameters retain their storage mutation effects. Local
-   slot replacement does not imply that reachable slice backing is disjoint.
-   Unknown calls, escaped storage and unsupported projections remain conservative.
-3. Known direct global reference stores retain allocation identity across calls.
-   Deleting a stored allocation invalidates represented caller aliases. Unknown
-   and indirect effects retain the existing incomplete fallback.
-4. Simple direct calls preserve the selected reference or nil return when every
-   boolean argument is a literal. This covers bodies containing only blocks,
-   boolean-literal or boolean-parameter conditions, and reference-parameter or
-   nil returns, with explicit `ref`/`bool` parameter types. Other return paths
-   remain incomplete. Reference arguments use their facts captured during
-   argument evaluation. A guard on an input does not prove a separately returned
-   nil value safe to read.
-5. `defer del value` can express manual cleanup at scope exit.
-6. Reference fields require a non-nil proof. A user field named `ptr` receives
-   the same check. Field guards follow assignments and known call effects.
+1. **Allocation and deallocation**: `new` and `del` parse, type-check, and
+   lower for the Zig backend.
+2. **Deletion and array-slot tracking**: `del` checks reference-like values.
+   Direct reference aliases share allocation deletion state; double `del` and
+   reads after `del` fail until reassignment to a fresh allocation.
+   - On straight-line and conditional paths, tracked fixed-array `ref` elements
+     keep allocation identity through literal indices, and array copies copy
+     referent identities into independent slot cells.
+   - Replacing a slot never retargets a saved reference. Reading or deleting a
+     known deleted allocation through a tracked element fails at semantic exit 6.
+   - Slot tracking does not supply a non-nil proof, and computed indices, slice
+     elements, and uncertain branch joins lack general lifetime analysis.
+   - Eligible loop counters keep facts across readonly calls, returned-reference
+     forwarding, and writes to distinct owned storage. Primitive projected
+     lvalues passed to `ref` parameters keep their storage mutation effects.
+     Local slot replacement does not prove reachable slice backing disjoint;
+     unknown calls, escaped storage, and unsupported projections stay
+     conservative.
+3. **Global reference stores**: direct global reference stores keep allocation
+   identity across calls, so deleting a stored allocation invalidates caller
+   aliases. Unknown and indirect effects fall back to incomplete tracking.
+4. **Simple reference returns**: direct calls preserve a selected `ref` or
+   `nil` return when every boolean argument is a literal (covering bodies made
+   of blocks, boolean-literal or boolean-parameter conditions, and `ref`-param
+   or `nil` returns with explicit `ref`/`bool` parameter types). Other return
+   paths remain incomplete. Reference arguments use facts captured during
+   argument evaluation; a guard on an input does not prove a separately
+   returned `nil` value safe to read.
+5. **Scope cleanup**: `defer del value` runs manual cleanup at scope exit.
+6. **Non-nil field proofs**: `ref` fields (including a user field named `ptr`)
+   require a non-nil proof. Field guards track assignments and known call
+   effects.
 
-A rejection-only readonly-call analysis checks represented nil field reads across
-known calls, local boolean branches, LIFO defers and certified loop bodies.
-A known violating call fails with semantic exit 6. Previously accepted guarded
-calls and literal-selected non-reading controls remain accepted. Existing call
-checks still apply. Finite counted loops publish
-their proved final counter value before checking later branches. This analysis
-adds no writes, returned-reference facts or lifetime effects. Unsupported globals,
-reference fields, containers, nonliteral caller captures, effectful callees and
-resource-excluded summaries remain incomplete; an unknown predicate is not a
-safety proof. Existing effectful-call analysis retains its separate limits.
+**Readonly-call and entry-point checks:**
 
-The executable-entry check evaluates the original entry file's
-parameterless `main` declaration after ordinary safety checks. A complete
-readonly summary that proves a reachable nil read adds semantic exit 6. Existing
-fatal diagnostics retain priority. An imported or nested declaration named
-`main` does not replace the selected entry; `--lib` supplies no execution root.
-Missing, incomplete and unresolved summaries add no proof or new acceptance.
-The entry diagnostic includes the originating callee source filename, line and
-column. Twelve native build/run controls and the repaired
-full release gate passed on the identified source snapshot.
-Effectful entries, ordered mutation and general caller-local truth remain open.
+- A rejection-only readonly-call analysis checks represented `nil` field reads
+  across known calls, local boolean branches, LIFO defers, and counted loop
+  bodies, failing a known violation at semantic exit 6 while keeping previously
+  accepted guarded calls and literal-selected non-reading controls valid. Finite
+  counted loops publish their proved final counter value before checking later
+  branches. This pass adds no writes, returned-reference facts, or lifetime
+  effects; unsupported globals, `ref` fields, containers, nonliteral caller
+  captures, effectful callees, and resource-excluded summaries remain
+  incomplete, and an unknown predicate is never a safety proof.
+- For executable builds, an entry-point check evaluates the entry file's
+  parameterless `main` after ordinary safety checks. A complete readonly summary
+  proving a reachable `nil` read adds semantic exit 6 (fatal diagnostics keep
+  priority), reporting the callee source filename, line, and column. Imported
+  or nested `main` functions do not replace the entry file's `main`, and
+  `--lib` has no entry root. Missing, incomplete, and unresolved summaries add
+  no proof or acceptance; effectful entries, ordered mutation, and general
+  caller-local truth remain open.
 
 Not yet implemented:
 
@@ -1651,39 +1659,32 @@ parent :: import "../utils"
 
 ### 10.2.1 Module identity and resolution
 
-The resolver first recognizes virtual stdlib spellings, including `io`,
-`std/io`, `math`, and `std/math`. A literal path starting with `std/` is
-reserved for shipped modules. Project replacements and unavailable reserved
-modules fail resolution with exit 3. Explicit relative paths such as
-`./std/helper` follow ordinary local-file rules. Other imports resolve relative to the
-importing file, first as `<path>.a7`, then through the retained
-`<path>/mod.a7` directory fallback. A nested file's `import "helper"` does
-not fall back to the entry directory.
+The resolver checks virtual stdlib spellings first (`io`, `std/io`, `math`, and
+`std/math`). A literal path starting with `std/` is reserved for shipped
+modules; project shadows and missing reserved modules fail resolution with exit
+3. Explicit relative paths such as `./std/helper` follow ordinary local-file
+rules. Other imports resolve relative to the importing file, first as
+`<path>.a7`, then as `<path>/mod.a7`. A nested file's `import "helper"` never
+falls back to the entry directory.
 
-Local source imports must resolve inside the entry file's folder. Bundled
-implementation imports resolve inside `a7/stdlib/sources/std`; their relative
-dependencies stay inside that package directory. Neither domain falls back to
-the other. Literal `std/` paths select registered virtual modules or bundled
-implementation sources and reject project shadows. Missing reserved modules
-fail resolution with exit 3. Parent segments are allowed only within the
-applicable root. Paths and symlinks escaping it are rejected, as are absolute
-paths, backslashes, null bytes and empty paths. Device and inode identity
-identify loaded files, duplicate imports and cycles, so symlinks and hardlinks
-of the same file compare equal. A diamond import shares one loaded dependency
-even when its importers use different relative spellings or hardlink paths.
+Local source imports must stay inside the entry file's folder. Bundled
+implementation imports must stay inside `a7/stdlib/sources/std`. Neither domain
+falls back to the other. Parent (`..`) segments are allowed only inside the
+applicable root; paths or symlinks escaping it, absolute paths, backslashes,
+null bytes, and empty paths fail resolution. Device and inode identity identify
+loaded files, duplicate imports, and cycles, so symlinks and hardlinks of one
+file compare equal and share one loaded dependency in diamond imports.
 
-Operating-system errors during module path lookup, including overlong components
-and total paths,
-produce a located `ImportError` at resolution exit 3. The diagnostic retains the
-filesystem failure and the import site, including imports in dependency files.
+OS errors during path lookup (including overlong components and paths) produce
+a located `ImportError` at resolution exit 3 that preserves the OS failure and
+import site, including in dependency files.
 
-The mechanisms are in [`a7/module_resolver.py`](../a7/module_resolver.py).
-[`test_module_path_identity.py`](../test/test_module_path_identity.py) and
-[`test_import_selected_using_hardlink.py`](../test/test_import_selected_using_hardlink.py)
-cover relative bases, containment, alternate spellings, hardlinks, cache reuse,
-and cycle retry.
-[`test_packaged_source_modules.py`](../test/test_packaged_source_modules.py)
-covers bundled source identity, containment and failure origins.
+[`a7/module_resolver.py`](../a7/module_resolver.py) implements resolution.
+[`test_module_path_identity.py`](../test/test_module_path_identity.py),
+[`test_import_selected_using_hardlink.py`](../test/test_import_selected_using_hardlink.py),
+and [`test_packaged_source_modules.py`](../test/test_packaged_source_modules.py)
+cover path identity, containment, hardlinks, cache reuse, cycle retry, and
+bundled sources.
 
 ### 10.2.2 Cycles and entry
 
@@ -1702,14 +1703,13 @@ covers bundled source identity, containment and failure origins.
 - Other files' declarations require their import alias. Qualified types,
   struct literals, enum and union members, and constant array lengths resolve
   in the imported file. Generic bodies keep their defining file's private names.
-  Selected imports bind public names; `using import` rejects with alias
-  guidance. Under L76, an import alias is local to its declaring file: parsed
-  `a.b.value()` access through a dependency imported by `a` rejects with
-  semantic exit 6. Import that dependency directly in the caller or use an
-  ordinary public wrapper in `a`. Ordinary struct-field chains remain valid.
-  Unsupported multi-dot type annotations (`x:a.b.Box`) and literals
-  (`a.b.Box{...}`) retain parse exit 5; L76 adds no grammar. See the approved
-  [packet](plan/packets/P-MOD-import-forwarding.md).
+  Selected imports bind public names; `using import` fails with alias guidance.
+- Under L76, an import alias is local to its declaring file: parsed
+  `a.b.value()` access through a dependency imported by `a` fails at semantic
+  exit 6. Import that dependency directly in the caller or expose a public
+  wrapper in `a`. Ordinary struct-field chains remain valid. Multi-dot type
+  annotations (`x: a.b.Box`) and literals (`a.b.Box{...}`) fail at parse exit
+  5; L76 adds no grammar. See [P-MOD-import-forwarding](plan/packets/P-MOD-import-forwarding.md).
 
 ### 10.3 Standard Library Status
 
@@ -1739,25 +1739,25 @@ Planned, not implemented as public stdlib modules yet:
 
 Each file has its own namespace under L25-L31 and L69. `alias.name` accesses
 another file. Top-level `_name` is private, top-level `__name` is reserved for
-the compiler, and other ordinary top-level declarations are public. Import
-aliases stay local under L76. Private declarations remain
-available inside their defining file, including generic bodies. Nominal types
-with the same spelling in different files remain distinct.
+the compiler, and other top-level declarations are public. Import aliases stay
+local under L76. Private declarations remain visible inside their defining
+file, including generic bodies. Identically named types in different files
+stay distinct.
 
-All struct fields remain visible to importers under L29. `pub` is still accepted
-and recorded; it does not override the name-based top-level visibility rules or
-change field visibility. Local `__name` bindings remain accepted. Removing `pub`,
+All struct fields remain visible to importers under L29. `pub` is accepted
+and recorded without overriding name-based top-level visibility or changing
+field visibility. Local `__name` bindings remain accepted. Removing `pub`,
 rejecting local `__` names, and changing import forms require separate
 compatibility dispositions in [P-MOD](plan/packets/P-MOD-modules.md).
 
-Name resolution and type checking use file-root scopes and declaration identity.
-The compiler then lowers resolved uses to unique names for whole-program checks
-and one Zig output. It preserves module load order and declaration order within
-each file. Diagnostics for imported constant writes identify the qualified
-binding, such as `a.VALUE`. Semantic reports retain each declaration's file and
-lexical scope. Each `else if` arm has its own declaration scope. A local
-shadow in an arm leaves the parent binding unchanged after the conditional;
-branch-local declarations remain unavailable outside their scope.
+Name resolution and type checking use file-root scopes and declaration
+identity. The compiler lowers resolved uses to unique names for whole-program
+checks and one Zig output, keeping module load order and per-file declaration
+order. Diagnostics for imported constant writes name the qualified binding
+(such as `a.VALUE`), and semantic reports keep each declaration's file and
+lexical scope. Each `else if` arm creates its own scope: a local shadow leaves
+the parent binding unchanged afterward, and branch-local declarations stay out
+of scope outside their branch.
 
 ---
 
@@ -1790,82 +1790,74 @@ semantically resolved or backend-lowered yet:
 
 ### 11.2 Standard Library Functions
 
-Generation 1 (current, virtual, backend-lowered): `io.print`,
-`io.println`, `io.eprintln` lower to `__a7_stdout_print` /
-`__a7_stderr_print` with persistent-writer runtime fragments packaged under
-`a7/stdlib/rt/`. The registry associates hooks with declared signatures, explicit
-argument policies and Zig mappings. The backend emits only required fragments.
-Current formatting checks, numeric-family rules and flush behavior are preserved.
-Typed recoverable I/O is described below. `std/io` and `io` (likewise
-`std/math` and `math`) are alternate public spellings of the same
-virtual module (`a7/stdlib/__init__.py`). Current virtual
-modules also provide math calls such as `math.sqrt`, `math.abs`,
-`math.floor`, `math.ceil`, `math.sin`, `math.cos`, `math.tan`,
-`math.log`, `math.exp`, `math.min`, and `math.max`. Typed math
-spellings such as `sqrt_f32` and `sqrt_f64` are not callable; the
-list below is a planned API shape.
+**Current virtual modules (`std/io`, `std/math`):**
 
-Recoverable I/O uses the canonical prelude `Result(T, E)` type.
-`io.println_ok` accepts the same literal formats as `io.println` and returns
-`Result(usize, io.IoErr)`. Its success payload counts written bytes, including
-its newline. `io.read_line(buf[0..])` requires one mutable `[]u8` argument and
-returns the same type. Save, forward or match either result with ordinary
-leading-dot match arms. Wrong arity and incompatible argument types fail at
-semantic exit 6. Fixed arrays need an explicit slice.
+`std/io` and `io` (and `std/math` and `math`) are alternate public spellings
+of the same virtual modules (`a7/stdlib/__init__.py`). `io.print`, `io.println`,
+and `io.eprintln` lower to `__a7_stdout_print` and `__a7_stderr_print` using
+persistent-writer runtime fragments in `a7/stdlib/rt/`. The registry binds
+hooks to declared signatures, argument policies, and Zig mappings, and the
+backend emits only the fragments a program uses. `std/math` provides `math.sqrt`,
+`math.abs`, `math.floor`, `math.ceil`, `math.sin`, `math.cos`, `math.tan`,
+`math.log`, `math.exp`, `math.min`, and `math.max`. Typed spellings such as
+`sqrt_f32` and `sqrt_f64` in the planned list below are not callable.
 
-Registered `io.print`, `io.println` and `io.eprintln`
-have no result. The compiler rejects their use in inferred
-bindings, container elements, `if`/`match` results and format arguments at
-semantic exit 6. Those forms previously passed semantic checking and failed at
-codegen exit 7. The diagnostic points to the consuming call's source location.
-Existing type and exact-constant errors keep priority. Later semantic
-validation does not run after this type-check failure, so its diagnostics, such
-as source-recursion errors, may appear only after the consuming call is fixed.
+**Recoverable I/O (`io.println_ok`, `io.read_line`):**
 
-Discarded direct statement calls remain valid, including statements in `defer`,
-FOR initialization/update, nested functions and generic bodies. Discarding an
-outer expression does not permit a no-result call to supply one of its values.
-`println_ok` still returns a value that can be saved or matched. This rule uses
-resolved stdlib registration and signature identity, so renamed imports follow
-the same rule. Same-spelled user functions and ordinary user void bindings are
-unchanged. General user-function void-value policy remains unresolved.
+Recoverable I/O returns `Result(usize, io.IoErr)` using the prelude `Result`
+type. `io.println_ok` takes the same literal formats as `io.println` and returns
+written byte count including the newline. `io.read_line(buf[0..])` requires one
+mutable `[]u8` slice (fixed arrays need an explicit slice) and returns the same
+`Result` type. Save, forward, or match either result with leading-dot match
+arms; wrong arity and incompatible arguments fail at semantic exit 6.
 
 Import `io` in every file that names `io.IoErr`. Its variants are
-`WriteFailed`, `FlushFailed`, `ReadFailed` and `EndOfStream`. Reading preserves
-unconsumed input across calls. A consumed newline is stored in the buffer and included in the byte
-count. A full buffer returns its count; a later read continues the line. EOF
-after some bytes returns their count; EOF before any bytes returns `EndOfStream`.
-A zero-length buffer returns `ok(0)` without consuming input.
+`WriteFailed`, `FlushFailed`, `ReadFailed`, and `EndOfStream`. `io.read_line`
+keeps unconsumed input across calls:
+- A consumed newline stays in the buffer and counts toward returned bytes.
+- A full buffer returns its count; a later call reads the rest of the line.
+- EOF after some bytes returns their count; EOF before any bytes returns `EndOfStream`.
+- A zero-length buffer returns `ok(0)` without consuming input.
 
-`Option(T)` and `Result(T, E)` are package-owned tagged unions available in every
-file. `Option` has `some: T` and `none: bool`; `Result` has `ok: T` and `err: E`.
-User declarations of either name fail with semantic exit 6. Remove equivalent
-old declarations or rename custom types. Member names remain valid. Module
-imports remain explicit; prelude types do not provide `std/option` or `std/result`
-function modules. Errors propagate through explicit `match`; there is no `?`
-operator. Library `get`/`pop` and `or{}`/`use` sugar remain deferred.
+**No-result `std/io` calls:**
 
-Generation 2 (planned API shape, not callable): the per-type print
-family `print_i32`, `print_f64`, `printf`, `eprint`, `eprintln` listed
-below. Note the deliberate `eprint` vs `eprintln` distinction: the
-current backend provides `eprintln` only (stderr, newline); bare
-`eprint` (stderr, no newline) exists solely in the planned list and is
-not implemented. Likewise the current `io.print` is the virtual
-single entry point, while `print :: fn(s: string)` in the list below
-is the planned unqualified shape — the two generations must not be
-conflated when reading the signatures that follow.
+`io.print`, `io.println`, and `io.eprintln` produce no value. Using them in
+inferred bindings, container elements, `if`/`match` results, or format
+arguments fails at semantic exit 6 at the consuming call's location.
+(Existing type and exact-constant errors keep priority, and later semantic
+passes such as recursion checks stop after this failure.) Discarded direct
+statement calls remain valid, including in `defer`, `for`
+initialization/update, nested functions, and generic bodies. Discarding an
+outer expression never allows a no-result call to supply a value inside it.
+Renamed imports follow the same rule. Same-spelled user functions and user
+void bindings are unchanged; general user void-value policy remains open.
 
-The Zig backend lowers current `std/io` calls to generated stdout/stderr print
-helpers. Stdout helpers buffer through one persistent writer and flush at
-program exit, before each stderr write, before a panic, and before a stdin
-read. When stdout is a terminal they also flush at each newline. Stderr
-helpers flush after each call. A write to a closed pipe ends the program
-with exit status 0 and no message; any other formatting or write failure
-panics instead of silently dropping output. Stdout and stderr remain separate streams, and stdout content
-always precedes stderr content written after it.
+**Prelude `Option(T)` and `Result(T, E)`:**
 
-The broader string, ASCII, memory, assertion, and allocation function list below
-is planned API shape, not current implementation:
+`Option(T)` and `Result(T, E)` are package-owned tagged unions available in
+every file: `Option` has `some: T` and `none: bool`; `Result` has `ok: T` and
+`err: E`. User declarations of either name fail at semantic exit 6 (field names
+remain valid). Prelude types do not create `std/option` or `std/result`
+modules. Propagate errors with explicit `match`; A7 has no `?` operator, and
+`get`/`pop` or `or{}`/`use` helpers remain deferred.
+
+**Zig stdout and stderr buffering:**
+
+Stdout helpers share one persistent writer and flush at program exit, before
+each stderr write, before a panic, before a stdin read, and on newlines when
+stdout is a terminal. Stderr helpers flush after every call. Writing to a
+closed pipe exits with status 0 and no message; other formatting or write
+failures panic. Stdout and stderr stay separate, and stdout content always
+precedes later stderr writes.
+
+**Planned Generation 2 signatures (not callable):**
+
+The signatures below describe a planned unqualified API (`print_i32`,
+`print_f64`, `printf`, `eprint`, `eprintln`, `print`, plus string, ASCII,
+memory, and assertion functions). Keep Generation 1 and Generation 2 separate:
+today only `io.eprintln` exists (stderr with newline), while bare `eprint`
+(stderr without newline) and unqualified `print :: fn(s: string)` are
+unimplemented proposals.
 
 ```a7
 // Math functions (specific signatures, no generics)
@@ -2217,8 +2209,8 @@ declaration =
     | var_decl
 
 function_decl =
-    | identifier "::" "fn" "(" param_list? ")" type? block
-    | identifier "::" "fn" generic_params "(" param_list? ")" type? block
+    | identifier "::" "fn" "(" param_list? ")" type? where_clause? block
+    | identifier "(" generic_params ")" "::" "fn" "(" param_list? ")" type? where_clause? block
 
 generic_params =
     | generic_param ("," generic_param)*
@@ -2231,9 +2223,10 @@ generic_param =
 where_clause = "where" identifier ":" type_set ("," identifier ":" type_set)*
 ```
 
-A `where_clause` follows the header of a generic function, struct, or
-union declaration. Only set-membership bounds are accepted; anything
-richer is rejected (see §7.3).
+A `where_clause` follows a function signature (before the body `{`) or follows
+the `{ ... }` body of a `struct` or `union` declaration
+(`Name($T) :: struct { ... } where ...`). Only set-membership bounds are
+accepted; anything richer fails at semantic exit 6 (see §7.3).
 
 ### 13.2 Type Grammar
 
@@ -2353,16 +2346,15 @@ Current checked conversions include:
 - Integer literals to an integer destination when the value fits, including
   arguments and return values. A literal branch can take the other branch's type.
 
-Implicit array-to-slice argument conversion is not implemented. Use explicit
-slicing to create a view. Mixed-width arithmetic records the compatible wider
-result type; a narrower result binding requires an explicit checked cast.
-Integer `+`, `-`, and `*`, including compound assignments, use wrapping lowering.
-Release builds lower a proven-range integer `+`, `-`, `*`, or compound form to
-a non-wrapping operator when the safety pass proves the result fits the operand
-type. Debug builds and unproven forms keep wrapping. `--no-nonwrap` forces
-wrapping in both profiles.
-Unsigned negation is rejected. Constant shift counts must be non-negative and
-less than the operand width. Other numeric edge cases still require qualification.
+Implicit array-to-slice conversion is not supported; slice arrays explicitly.
+Mixed-width arithmetic uses the wider compatible type, and narrowing a result
+requires an explicit checked `cast`. Integer `+`, `-`, and `*` (including
+compound assignments) wrap on overflow. In `release` builds, the backend lowers
+those integer operations to non-wrapping arithmetic when the safety pass proves
+the result fits; `debug` builds and unproven operations keep wrapping, and
+`--no-nonwrap` forces wrapping in all profiles. Unsigned negation is rejected.
+Constant shift counts must be non-negative and smaller than the operand's bit
+width. Other numeric edge cases still require qualification.
 
 ### A.3 Name Resolution
 
@@ -2456,12 +2448,6 @@ Import depth 32 is an unapproved proposal. L69 does not authorize that cap.
 The loader uses an explicit stack; the low-recursion regression loads 1,100
 modules in [`test_iterative_module_loading.py`](../test/test_iterative_module_loading.py).
 
-Exact evaluation enforces the following accounting limits. Each evaluated
-initializer retains its work counter across fitting and repeated checks. All
-modules share one compilation account; a new compilation starts with fresh
-counters. Limit failures are located semantic errors (exit 6), without an
-approximate value or silent fallback. See [P-TYP](plan/packets/P-TYP-forward-globals.md).
-
 | Exact evaluation limit | Cap |
 | --- | --- |
 | Absolute decimal exponent in a numeric token | 4,096 |
@@ -2475,35 +2461,39 @@ approximate value or silent fallback. See [P-TYP](plan/packets/P-TYP-forward-glo
 | Exact-evaluation diagnostic message field | 2,048 characters |
 | Rendered dependency chain | At most 32 links |
 
-Credits measure deterministic work under the
-[resource policy](plan/research/untyped-constant-resource-policy-2026-09-20.md).
-Credits count executed exact arithmetic, comparisons, fitting and cache/reference
-work, not elapsed time. Growth checks precede arithmetic allocation. Conservative
-size bounds can reject an operation whose final reduced value would fit.
+**Exact evaluation accounting rules:**
 
-The checker reports the first classified resource failure for each initializer
-and resource category. Repeated failures in that category retain their failed
-evaluation state without repeating the diagnostic. Separate initializers, other
-categories, unclassified failures and ordinary arithmetic errors still report.
-This reporting rule does not change resource accounting or limits.
-
-Retained bindings and AST cache entries count separately. Each entry contributes
-64 bytes plus the rounded-up byte lengths of its numerator and denominator
-magnitudes. Replacement and release update this logical total; it is not process
-RSS. Exact binding depth covers local, global and imported exact numeric bindings,
-not ordinary runtime dependencies. Long chain diagnostics retain the first and
-last 16 links. The message cap excludes file/span metadata and source excerpts.
-
-Generic pattern conversions share the compilation account and original initializer
-counter. The checker prepares both float-width encodings that the generic body
-emits, including unused templates. Resource exhaustion is an error even in an
-unused width; ordinary target overflow remains a separate representability result.
-Temporary fitted copies are released without changing the shared exact template.
-
-These rules implement C3–C10 accounting. The existing C2 exponent check remains
-semantic exit 6 before exact-value allocation. Full C11 emission qualification
-remains open. This accounting change preserves existing math-call output and
-emitted numeric spelling.
+- Each evaluated initializer keeps its work counter across fitting and repeated
+  checks. All modules share one compilation account; each compilation starts
+  with fresh counters. Limit failures report as located semantic errors (exit
+  6) without approximate values or silent fallbacks. See
+  [P-TYP](plan/packets/P-TYP-forward-globals.md).
+- Credits count deterministic work under the
+  [resource policy](plan/research/untyped-constant-resource-policy-2026-09-20.md)
+  (executed exact arithmetic, comparisons, fitting, and cache/reference work,
+  not elapsed time). Size checks run before allocation, so conservative bounds
+  can reject an operation whose reduced result would fit.
+- The checker reports the first classified resource failure per initializer and
+  resource category. Repeated failures in that category keep their failed
+  evaluation state without repeating the diagnostic. Separate initializers,
+  other categories, unclassified failures, and ordinary arithmetic errors still
+  report.
+- Retained bindings and AST cache entries count separately at 64 bytes plus the
+  rounded-up byte lengths of numerator and denominator magnitudes; replacement
+  and release update this logical total (not process RSS). Binding depth covers
+  local, global, and imported exact numeric bindings, not runtime dependencies.
+  Long chain diagnostics keep the first and last 16 links, and the 2,048-char
+  message cap excludes file/span metadata and source excerpts.
+- Generic pattern conversions share the compilation account and original
+  initializer counter. The checker prepares both float-width encodings (`f32`
+  and `f64`) for generic bodies, including unused templates; resource
+  exhaustion fails even in an unused width, while target overflow stays a
+  representability error. Temporary fitted copies release without altering the
+  shared exact template.
+- These rules implement C3–C10 accounting. The C2 exponent check remains
+  semantic exit 6 before exact-value allocation, and full C11 emission
+  qualification remains open. Math-call output and emitted numeric spelling
+  are unchanged.
 
 ---
 
@@ -2514,8 +2504,8 @@ A7 identifiers, keywords, and numeric literals use ASCII only (see §2.1,
 string literals, see §2.6: `\n`, `\t`, `\r`, `\\`, `\'`, `\"`, `\0`,
 and `\xHH` with exactly two hex digits.
 
-The tokenizer rejects `\b`, `\f`, `\v`, and `\a`. Earlier drafts of this
-appendix listed them as supported escapes; they are not accepted.
+The tokenizer accepts only the eight escapes listed in §2.6 and rejects `\b`,
+`\f`, `\v`, and `\a`.
 
 ---
 

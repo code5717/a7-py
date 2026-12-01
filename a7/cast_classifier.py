@@ -127,11 +127,24 @@ def _classify_primitive_cast(source: Type, target: Type, source_nonnegative: boo
     if not isinstance(source, PrimitiveType) or not isinstance(target, PrimitiveType):
         return CastDecision(CastClass.FORBIDDEN, "only primitive numeric casts are supported")
 
-    if not source.is_numeric() or not target.is_numeric():
+    if source.equals(target):
+        if source.is_numeric() or source.name == "char":
+            return CastDecision(CastClass.LOSSLESS, "source and target types are identical")
         return CastDecision(CastClass.FORBIDDEN, "only primitive numeric casts are supported")
 
-    if source.equals(target):
-        return CastDecision(CastClass.LOSSLESS, "source and target types are identical")
+    if source.name == "char" or target.name == "char":
+        if source.name == "char" and target.name == "u8":
+            return CastDecision(CastClass.LOSSLESS, "lossless char-to-u8 cast")
+        if source.name == "u8" and target.name == "char":
+            return CastDecision(CastClass.LOSSLESS, "lossless u8-to-char cast")
+        if target.name == "char" and source.name in _SIGNED_BITS:
+            return CastDecision(CastClass.FORBIDDEN, "signed-to-char cast requires a range proof in 0..=255")
+        if target.name == "char" and source.name in _UNSIGNED_BITS:
+            return CastDecision(CastClass.FORBIDDEN, "narrowing unsigned-to-char cast requires a range proof in 0..=255")
+        return CastDecision(CastClass.FORBIDDEN, "char only casts to and from u8 or range-proven integer bytes")
+
+    if not source.is_numeric() or not target.is_numeric():
+        return CastDecision(CastClass.FORBIDDEN, "only primitive numeric casts are supported")
 
     if _is_lossless_numeric_cast(source.name, target.name):
         return CastDecision(CastClass.LOSSLESS, "lossless numeric cast")

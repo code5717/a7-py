@@ -30,13 +30,15 @@ Choose explicit-width integers for data. Use `usize` for lengths, capacities, al
 | `char` | 8 bits | Byte character, 0 through 255 |
 | `string` | Composite | Character data and length |
 
-`int`, `uint`, and `number` are not accepted public alternatives to explicit-width integers. Although the lexer reserves `float`, use the documented `f32` and `f64` spellings. This index makes no runtime-support claim for `float`.
+`int`, `uint`, and `number` are not valid public integer types. The lexer reserves `float`, but use `f32` or `f64` in A7 code.
 
 ## Inference and compatibility
 
-`name := expression` infers a variable's type. Explicit declarations check the initializer against the declared type. Integer literals can adopt an integer destination type when their value fits, including arguments and return values. Arrays and slices are different types. Implicit array-to-slice argument conversion is unavailable; create a view with slice syntax. Ordinary lvalues can satisfy `ref T` function parameters through compiler-inserted reference operations.
+`name := expression` infers a variable's type from its initializer. Explicit `: Type` declarations check the initializer against that type.
 
-Do not expect arbitrary implicit numeric widening. Use an explicit cast when a numeric conversion is required.
+Integer literals adopt the destination integer type when their value fits, including in function arguments and return values. Typed numeric values do not widen or narrow implicitly; use `cast(Type, value)` when converting between numeric types.
+
+Arrays (`[N]T`) and slices (`[]T`) are distinct types. A fixed array does not convert to a slice parameter implicitly; pass a slice view (`arr[..]`) instead. Ordinary lvalues pass directly to `ref T` parameters.
 
 ## Casts
 
@@ -44,17 +46,17 @@ Do not expect arbitrary implicit numeric widening. Use an explicit cast when a n
 converted := cast(f64, 42)
 ```
 
-The compiler classifies a primitive cast and requires a range proof before lowering it. Merely naming the destination type does not make a narrowing conversion valid. Cast behavior is limited by the current safety analysis; an unproved conversion can be rejected even when a programmer believes it is safe.
+`cast(Type, value)` converts primitive numeric types when the safety pass proves the value fits the destination range. It also supports `cast(u8, ch)`, `cast(char, byte_u8)`, and `0..=255` range-proven integer-to-`char` casts. Narrowing or unproved conversions are rejected at compile time.
 
 ## Composite and nullable types
 
-Arrays use `[N]T`, nested arrays use `[N][M]T`, slices use `[]T`, and references use `ref T`. Structs, enums, unions, function types, and generic instantiations have their own reference topics.
+Arrays use `[N]T`, nested arrays use `[N][M]T`, slices use `[]T`, and references use `ref T`. Structs, enums, unions, function types, and generics have their own reference pages.
 
-Currently `nil` belongs to references. It cannot initialize a scalar, array, or value struct. `new T` results require nil proof before field access. A proposed separation between non-null and optional references is planned, not current syntax.
+`nil` applies only to reference types (`ref T`), never to scalars, arrays, or value structs. A `new T` allocation returns a nullable reference that requires a `nil` check before field access. Separating non-null and optional references is planned, not current syntax.
 
 ## Status and restrictions
 
-Status: limited. Core scalar types and value aggregates are implemented, but shift safety, signed numeric edge cases, full union safety, and some generic compatibility paths remain incomplete. Numeric representation alone does not establish that every operation is safe.
+Status: limited. Core scalar types and value aggregates work; dynamic shift safety, signed numeric edge cases, full union safety, and some generic compatibility paths remain incomplete.
 
 ## Evidence
 
