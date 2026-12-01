@@ -1,48 +1,66 @@
-# Bench
+# A7 benchmarks
 
-Pin-based perf gate for the A7 bench workloads in this directory.
+The [benchmark harness](../scripts/bench_perf.py) builds ReleaseFast binaries
+under `build/bench/`, times them, and compares them with a per-host baseline
+called a pin. Run it from the repository root after the
+[quick start](../README.md#quick-start).
 
-Run from the repo root:
+## Run the suite
 
 ```bash
-uv run python scripts/bench_perf.py [--pin|--gate]
+uv run python scripts/bench_perf.py
 ```
 
-Default compares available release medians against the pin and checks output
-hashes. A timing threshold violation is reported but does not fail a default
-run. When no pin is loaded, the default run reports timings only.
+The default run reports medians and checks stdout against available pin hashes.
+It still reports medians for workloads without a pin. Timing threshold
+violations appear in the report, and the default run can pass with them.
 
-`--gate` requires a complete host pin before building: every workload needs a
-positive finite release median and a nonempty output hash string. A missing,
-unreadable, malformed or incomplete pin exits 1. With a usable pin, any release
-median above pin x 1.15 exits 1.
+```bash
+uv run python scripts/bench_perf.py --pin
+uv run python scripts/bench_perf.py --gate
+```
 
-`--pin` rewrites the pin from the current run. Combining `--pin` and `--gate`
-exits 2 before building or changing the pin. Update with `--pin`, then check
-with `--gate` in a separate run. `--runs N` sets runs per binary, default 7.
-Pin and gate modes require at least 5 samples. The harness drops the fastest
-and slowest sample for its trimmed median with 5 or more samples. Symmetric
-trimming does not change the median. CV is calculated from all samples;
-CV above 0.10 rejects pin/gate measurements and leaves an existing pin unchanged.
-Report-only mode warns about noisy measurements without qualifying them.
+`--pin` rewrites the host pin after a successful run. Use a
+controller-confirmed idle window for pinning. `--gate` exits 1 before building
+if the host pin is missing, unreadable, malformed, or incomplete. Every workload
+needs a positive finite median and a nonempty output hash string. With a usable
+pin, `--gate` exits 1 if any median exceeds 1.15 times its pinned median.
+Combining `--pin` and `--gate` exits 2 before building or changing the pin.
 
-`--taskset CPU` must select one CPU in the inherited affinity mask. Pin/gate
-choose the lowest allowed CPU when omitted. Missing taskset or an invalid
-requested CPU fails before native work. Effective CPU is printed and recorded
-with sample count and raw-sample CV in new pins. Older complete pins remain
-readable. They lack these measurement-validity fields. CPU pinning and low CV do not prove host idleness;
-re-pin only in a controller-confirmed idle window. These host pins use the 1.15
-regression ratio; L38's 1.10 C-relative runtime and live-memory limit is separate.
+## Timing and CPU affinity
 
-## Pins
+`--runs N` sets the number of runs per binary and defaults to seven. Pin and
+gate modes require at least five samples. The harness drops the fastest and
+slowest samples when it has five or more; this symmetric trimming preserves the
+median. It computes the coefficient of variation (CV) across all samples and
+rejects pin and gate measurements above 0.10. Default runs warn on high
+variation and still report the measurements.
 
-`pins/<hostname>.json` holds one entry per workload:
+`--taskset CPU` must select one CPU in the inherited affinity mask. Pin and gate
+modes select the lowest allowed CPU when omitted. Missing taskset or an invalid
+requested CPU fails before native work. The harness prints the selected CPU and
+records it with the sample count and CV in new pins. Older complete pins remain
+readable without these fields. Check host idleness separately from CPU affinity
+and CV. L38 sets a separate 1.10 C-relative limit on runtime and live memory.
 
-- `release`: pinned release median, seconds
-- `output_sha256`: pinned stdout hash for the run
-- `zig`: Zig version that produced the pin
+## Host pins
 
-Output must hash-match the pin; a mismatch fails the run.
+`pins/<hostname>.json` holds one entry per workload.
+
+| Field | Meaning |
+| --- | --- |
+| `release` | Pinned median in seconds, measured with ReleaseFast |
+| `output_sha256` | Pinned stdout hash |
+| `zig` | Zig version that produced the pin |
+| `runs` | Number of samples per binary |
+| `cpu` | CPU selected for timing |
+| `cv` | Coefficient of variation across all samples |
+
+The harness checks for stable stdout across runs. When it has a pinned hash, a
+mismatch fails the run. Each pin applies to its host. The tracked
+[`pins/cx89.json`](pins/cx89.json) covers ten of the suite's 17 workloads. It
+lacks entries for the seven memory workloads below, so `--gate` rejects it
+before building.
 
 ## Memory workloads
 
@@ -75,32 +93,20 @@ without a host pin.
 | `mem_text` | 1,000,000 rounds | Mutate and scan a 4,096-byte heap buffer | `result: 98811553` |
 | `mem_cyclic` | 30,000,000 rounds | Update two heap records linked by integer peer IDs | `result: 757942091` |
 
-The [promotion record](../docs/audits/2026-10-16-l67-promotion.md)
-verified 24 exact outputs: these four sources at their original counts, with
-both `A\n` and `B\n`, across Debug, ReleaseSafe and ReleaseFast. The host
-harness uses only `A\n`; the B-seed evidence remains a separate correctness
-check. The optimized inspection
-traces workload allocation pointers, payload operations, loop bounds and
-successful release paths in all eight ReleaseSafe/ReleaseFast binaries.
-Dynamic allocator counts, all failure paths and memory costs remain unmeasured.
+The [promotion record](../docs/audits/2026-10-16-l67-promotion.md) verified
+24 exact outputs across Debug, ReleaseSafe, and ReleaseFast using the original
+counts and both `A\n` and `B\n`. The host harness uses only `A\n`; the B-seed
+evidence is a separate correctness check. Inspection of the eight optimized
+binaries traces allocation pointers, payload operations, loop bounds, and
+successful release paths. Dynamic allocator counts, failure paths, and memory
+costs remain unmeasured.
 
-Cache uses three named slots. Text is a buffer-scan proxy without retained
-parser output. The integer-ID cycle has no reference cycle or cyclic ownership.
-All four use explicit `new` and `del`. Their promotion does not qualify an
-automatic-memory mechanism or L38's per-workload C runtime and live-memory
-limits. The eight inspected optimized binaries use `smp_allocator`; the Debug
-builds use `page_allocator`. This profile difference supplies no performance
-comparison.
+Cache uses three named slots, text scans a buffer without retained parser
+output, and the integer-ID cycle has no reference cycle or cyclic ownership. All
+four use explicit `new` and `del`. Their promotion does not qualify an
+automatic-memory mechanism or L38's C-relative runtime and live-memory limits.
+Optimized binaries use `smp_allocator` while Debug builds use `page_allocator`,
+so profile differences do not supply a performance comparison.
 
-The suite now contains 17 workloads. The existing `cx89` host pin remains
-unchanged and lacks seven entries: `mem_shared`, `mem_returned`, `mem_cleanup`,
-`mem_cache`, `mem_copy`, `mem_text` and `mem_cyclic`. `--gate` rejects that
-incomplete pin before building. Calibrate all 17 workloads in a
-controller-confirmed idle window before using the expanded suite as a timing
-gate. No such measurement window or new pin is established by the promotion.
-The default run can report unpinned entries.
-
-## Host-specific note
-
-Pins are per host. `pins/cx89.json` records one machine only; timings from
-another host are not comparable against it. Add a pin file per machine.
+A timing gate for the expanded suite requires a new pin covering all 17
+workloads.

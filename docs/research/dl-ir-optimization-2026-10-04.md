@@ -319,4 +319,4 @@ The research covered representation, architectures, learned compiler decisions, 
 
 Three independent subagents investigated A7's current inputs, optimization papers, and graph/type/dataset representations. The parent checked local implementation passages and primary sources for the central claims. No model was trained, no benchmark result was reproduced, and no A7 compiler behavior was changed. Toolchain extraction compatibility and model licensing for a chosen deployment remain to be checked when selecting an actual experiment.
 
-The report passed the repository style checker applied directly to this file, local Markdown-link existence checks, and a whitespace check. Compiler tests and release gates were not run for this research-only document. The combined PDF was rendered and visually inspected.
+The original review checked this file's style, local Markdown links, and whitespace. It also included visual inspection of the former print edition. The research review did not run compiler tests or release gates.

@@ -19,6 +19,7 @@ examples/*.zig
 .agents/
 .claude/
 .hermes/
+.interface-design/
 skills-lock.json
 
 # Local research downloads, audit logs, and disposable compiler probes

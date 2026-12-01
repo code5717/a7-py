@@ -29,10 +29,10 @@ function navigation(active: string) {
   ).join("");
 }
 function topbar() {
-  return `<header class="topbar"><a class="brand" href="${BASE}/">A7 <span>Documentation</span><span class="brand-tag">Experimental</span></a><div class="tools"><button type="button" data-search-open hidden>${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button><label class="theme-control" hidden>Theme <select aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="https://github.com/code5717/a7-py">GitHub</a></div></header>`;
+  return `<header class="topbar"><a class="brand" href="${BASE}/">A7 <span>Documentation</span><span class="brand-tag">Experimental</span></a><div class="tools"><button type="button" data-search-open hidden>${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button><label class="theme-control" hidden>Theme <select><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><a href="https://github.com/code5717/a7-py">GitHub</a></div></header>`;
 }
 function searchDialog() {
-  return `<dialog id="search" aria-labelledby="search-title"><div class="search-top"><h2 id="search-title">Search documentation</h2><button data-search-close type="button">Close</button></div><label for="search-input">Words, features, or identifiers</label><input id="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Types, generics, exit codes…" aria-controls="search-results"><p id="search-status" role="status" aria-live="polite"></p><ul id="search-results" aria-label="Search results"></ul><p class="search-help"><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span></p></dialog>`;
+  return `<dialog id="search" aria-labelledby="search-title"><div class="search-top"><h2 id="search-title">Search</h2><button data-search-close type="button">Close</button></div><label for="search-input">Search pages and sections</label><input id="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="generics, usize, exit codes" aria-controls="search-results"><p id="search-status" role="status" aria-live="polite"></p><ul id="search-results" aria-label="Search results"></ul><p class="search-help"><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span></p></dialog>`;
 }
 function shell(
   doc: Doc,
@@ -50,14 +50,18 @@ function shell(
       ? `<main id="main" tabindex="-1"${cls}>`
       : `<div${cls}>`;
   const mainClose = tag === "main" ? "</main>" : "</div>";
-  const article = `<article><header class="article-meta"><span>${e(doc.group)}</span><a href="${BASE}/docs/${doc.slug}.md">Read Markdown</a></header>
-<details class="mobile-outline"><summary>On this page</summary><nav aria-label="Page outline">${outline}</nav></details>
+  const mobileOutline = outline
+    ? `\n<details class="mobile-outline"><summary>On this page</summary><nav aria-label="Page outline">${outline}</nav></details>`
+    : "";
+  const desktopOutline = outline
+    ? `\n<aside class="page-outline"><nav aria-label="On this page"><h2>On this page</h2>${outline}</nav></aside>`
+    : "";
+  const article = `<article><header class="article-meta"><span>${e(doc.group)}</span><a href="${BASE}/docs/${doc.slug}.md">Markdown</a></header>${mobileOutline}
 <div class="prose">${articleInner}</div>
 <nav class="pager" aria-label="Previous and next pages">${neighbors}</nav>
-<footer><a href="${BASE}/docs/${doc.slug}.md">Markdown</a><a href="${BASE}/llms.txt">Agent index</a><a href="${BASE}/docs/manifest.json">Manifest</a><a href="${doc.sources[0]}">Page source</a><a href="https://github.com/code5717/a7-py">GitHub</a></footer></article>`;
-  return `<div class="shell"><aside class="sidebar"><details class="navigation" open><summary><span>Documentation navigation</span><span class="navigation-current">${e(doc.nav)}</span></summary><nav aria-label="Documentation">${navigation(doc.slug)}</nav></details></aside>
-${mainOpen}${article}${mainClose}
-<aside class="page-outline"><nav aria-label="On this page"><h2>On this page</h2>${outline}</nav></aside></div>`;
+<footer><a href="${BASE}/llms.txt">Agent index</a><a href="${BASE}/docs/manifest.json">Manifest</a><a href="${doc.sources[0]}">Page source</a></footer></article>`;
+  return `<div class="shell"><aside class="sidebar"><details class="navigation" open><summary><span>Menu</span><span class="navigation-current">${e(doc.nav)}</span></summary><nav aria-label="Documentation">${navigation(doc.slug)}</nav></details></aside>
+${mainOpen}${article}${mainClose}${desktopOutline}</div>`;
 }
 function page(doc: Doc) {
   const outline = doc.headings
@@ -70,10 +74,17 @@ function page(doc: Doc) {
       ? `<a class="pager-link" href="${docHref(d.slug)}"><small>${label === "Previous" ? icon("left") : ""}${label}${label === "Next" ? icon("right") : ""}</small><span>${e(d.nav)}</span></a>`
       : "<span></span>";
   const neighbors = `${neighbor(docs[i - 1], "Previous")}${neighbor(docs[i + 1], "Next")}`;
+  const aliasTargets: Record<string, string> = {
+    "exit-codes": "diagnostics-and-exit-codes",
+    "cli-modes": "legacy-cli-modes",
+  };
   let articleHtml = doc.html;
   for (const id of doc.aliases) {
+    const mapped = aliasTargets[id];
     const target =
-      id === "exit-codes" ? "diagnostics-and-exit-codes" : doc.headings[0].id;
+      mapped && doc.headings.some((h) => h.id === mapped)
+        ? mapped
+        : doc.headings[0].id;
     articleHtml = articleHtml.replace(
       new RegExp(`(<h[1-6] id="${target}")`),
       `<span id="${e(id)}" class="legacy-anchor" aria-hidden="true"></span>$1`,
@@ -98,13 +109,12 @@ function page(doc: Doc) {
 <div class="landing-hero-plane" aria-hidden="true"></div>
 <div class="landing-hero-grid">
 <div class="landing-copy">
-<p class="landing-eyebrow">Experimental systems language</p>
 <h1 id="${e(headingId)}">${headingText}</h1>
 <p class="landing-lede">${e(doc.summary)}</p>
 <p class="landing-ctas"><a class="landing-cta" href="${BASE}/start/">Get started</a><a class="landing-cta landing-cta-secondary" href="${BASE}/tour/">Tour</a></p>
 </div>
-<div class="landing-visual" aria-hidden="true">
-<pre class="landing-code"><code>io :: import "std/io"
+<div class="landing-visual">
+<pre class="landing-code" tabindex="0" aria-label="A7 hello world example"><code class="language-a7">io :: import "std/io"
 
 main :: fn() {
     io.println("Hello, World!")

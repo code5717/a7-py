@@ -8,7 +8,7 @@ order: 11
 
 # Declarations and scope
 
-Use `::` for constants, `:=` for inferred mutable variables, and `name: Type = value` for explicitly typed mutable variables. A typed declaration without an initializer is also a variable declaration.
+Use `::` for constants, `:=` for type-inferred mutable variables, and `name: Type = value` for explicitly typed mutable variables. A typed declaration without an initializer is also a mutable variable.
 
 ```a7
 limit :: 10
@@ -18,30 +18,21 @@ buffer: [4]u8
 count = count + 1
 ```
 
-Exact numeric constants fit their destination at each use. Arithmetic growth,
-work, retained exact values and exact binding depth have compiler limits across
-local, global and imported bindings. Logical retained payload is not process
-memory. See the [specification limits](https://github.com/code5717/a7-py/blob/master/docs/SPEC.md#appendix-c-implementation-limits).
-
-The compiler reports the first classified exact-resource failure for each
-initializer and limit category. Repeated failures in that same group do not
-add diagnostics. Other initializers, other categories, unclassified failures
-and ordinary arithmetic errors keep their diagnostics. Resource accounting
-and limits remain unchanged.
+Untyped numeric constants keep exact precision and fit their destination type at each use. Constant arithmetic, binding depth, and retained exact values are bounded by compiler limits (see [specification limits](https://github.com/code5717/a7-py/blob/master/docs/SPEC.md#appendix-c-implementation-limits)).
 
 ## Initialization and assignment
 
-Constants cannot be reassigned. Variables support `=` and the compound assignments listed in [operators](operators.md). Fixed arrays can be zero-initialized or initialized with an exactly sized
-literal. Scalar-fill initialization is currently rejected; use a literal or
-a loop to fill the elements. Do not infer a general definite-initialization or ownership guarantee from array initialization behavior.
+Constants (`::`) cannot be reassigned. Variables accept `=` and the compound assignments in [operators](operators.md). Although older specification comments call `x: i32 = 42` immutable, the compiler creates a mutable variable for any `: Type = value` declaration. Use `::` when you need immutability.
 
-The specification contains contradictory comments that call `x: i32 = 42` immutable. `Parser.parse_declaration` creates a variable declaration for that spelling. Use `::` when immutability is required. This documentation follows that implementation evidence; it does not change the language.
+Fixed arrays without an initializer are zero-initialized. Initialized arrays require a literal matching the declared length. Scalar-fill syntax (`[3]i32 = 7`) is rejected; use an element literal or a loop instead.
 
 ## Scope and shadowing
 
-Blocks create nested scopes. Name lookup searches the current scope, enclosing scopes, file scope, imports, then builtins. Inner bindings can shadow outer bindings. Redeclaring a name in the same scope is a separate error. A shadowed module alias is no longer a route to that module in the inner scope.
+Blocks create nested scopes. Lookup searches the current scope, enclosing scopes, file scope, imports, and then builtins.
 
-Function value parameters are immutable. Create a local `:=` copy to update a value. `ref` parameters can modify caller storage under the [reference rules](memory.md).
+Inner scopes can shadow outer names, though redeclaring a name in the same scope is an error. Shadowing a module import alias in an inner block hides that module within that block. A local binding cannot share the same name as an import alias in its own file (see [modules](modules.md)).
+
+Function value parameters are immutable; copy a parameter with `:=` to modify a local value. Use `ref` parameters to modify caller storage (see [memory](memory.md)).
 
 ## Aliases and visibility
 
@@ -50,13 +41,13 @@ Handle :: u64
 Vector :: [3]f32
 ```
 
-Aliases name an existing type. They do not establish a separately owned resource or promise a distinct runtime representation.
+Type aliases name an existing type without creating a distinct runtime type.
 
-`pub` marks a top-level function, binding, or type for export. Local bindings, parameters, and individual struct fields cannot be marked `pub`. Cross-file behavior is qualified by the current [module restrictions](modules.md).
+`pub` marks a top-level function, binding, or type for export, though cross-file visibility is controlled by name prefixes: top-level `_name` is private to its file, and other top-level names are public (see [modules](modules.md)). Local bindings and parameters cannot use `pub`.
 
 ## Status and restrictions
 
-Status: supported for ordinary bindings and local shadowing. Multiple declarations, tuple returns, and destructuring are cut (parse exit 5). Do not use `var` or `const` as declaration keywords. A7 uses the declaration operators above.
+Status: supported for single bindings and local shadowing. Multiple declarations, tuple returns, and destructuring are cut (parse exit 5). `var` and `const` are not declaration keywords; use `::`, `:=`, or `:`.
 
 ## Evidence
 

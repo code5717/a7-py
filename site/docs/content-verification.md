@@ -1,37 +1,35 @@
 # Guide content verification
 
-The initial documentation verification ran on 2026-09-19 with Zig 0.16.0.
-The focused probe tables below were refreshed after the authorized compiler
-repairs. The example-suite result remains the earlier run described separately.
-The checkout had pre-existing compiler and documentation modifications. Results
-therefore describe that working tree, not an immutable release revision.
+Initial guide verification ran on 2026-09-19 with Zig 0.16.0. The focused probe
+tables below were refreshed after subsequent compiler repairs, while the
+example-suite run reflects the earlier 43-example snapshot. Because the checkout
+had uncommitted edits, these results describe that working tree rather than an
+immutable release tag.
 
 ## Source review
 
-The guide content was checked against `README.md`, `docs/RELEASE.md`,
-`docs/STATUS.md`, `a7/cli.py`, `a7/compile.py`, the standard-library registry,
-stdlib call validation in `a7/passes/type_checker.py`, Zig lowering, all example
-filenames, the tour and generic sources, and output fixtures.
+Guide claims were checked against `README.md`, `docs/RELEASE.md`,
+`docs/STATUS.md`, `a7/cli.py`, `a7/compile.py`, the stdlib registry, call
+validation in `a7/passes/type_checker.py`, Zig lowering, example filenames, tour
+and generic sources, and golden output fixtures.
 
-The release command sequence now retains the repository working directory with
-subshells for site commands. Bun is a contributor dependency, not a requirement
-for compiling A7. The example index includes every current top-level `.a7` file
-and links each actual golden output fixture. The guides distinguish expected
-output from compiler progress and separate compile from native execution.
+Release commands use subshells for `site/` steps so the caller stays in the
+repository root. Bun is only required for website contributors. The guides
+separate compiler acceptance from Zig build/run execution and expected stdout
+fixtures from test pass claims.
 
 ## Native example verification
 
-Command, run from `site/`:
+Run from `site/`:
 
 ```bash
 uv run python ../scripts/verify_examples_e2e.py --json-report docs/examples-verification.json
 ```
 
-Result: exit 0, `Examples verified: 43/43`. Each result checks A7 compilation,
-Zig AST validation, native build, native execution, and comparison with the
-existing golden fixture. This includes the hello, complete tour, generic
-function and struct, and math module examples. No golden fixtures changed.
-See [the JSON report](examples-verification.json).
+Result at that snapshot: exit 0, `Examples verified: 43/43` (A7 compile, Zig
+AST check, native build, native run, and golden stdout comparison, including
+hello, tour, generics, and math examples). See
+[the JSON report](examples-verification.json).
 
 ## Focused stdlib and CLI probes
 
@@ -41,57 +39,49 @@ Reproduce from the repository root:
 uv run python site/docs/verify-content.py
 ```
 
-The probe script asserts expected compile stages and native stdout, including
-the repaired brace and signed absolute-value cases. Inspect each result in
-[content-probes.json](content-probes.json). Temporary source is retained in
-that report; the temporary build directories are removed after the run.
+The script asserts compile stages and native stdout, including repaired escaped
+braces and signed `math.abs` typing. Full results are stored in
+[content-probes.json](content-probes.json); temporary build directories are
+cleaned up after each run.
 
 | Probe | A7 result | Native result or diagnostic |
 | --- | --- | --- |
-| All eleven math calls with ordinary valid inputs | exit 0 | exit 0; stdout `2 4 1 2 0 1 0 0 1 2 3` plus newline |
-| `print`, `println`, `eprintln`, including empty calls | exit 0 | exit 0; expected stdout and stderr streams |
+| All eleven math calls with ordinary inputs | exit 0 | exit 0; stdout `2 4 1 2 0 1 0 0 1 2 3` plus newline |
+| `print`, `println`, `eprintln`, including empty calls | exit 0 | exit 0; expected stdout and stderr output |
 | `math.sqrt(4)` | exit 6 | Integer argument rejected; requires `f32` or `f64` |
 | Nonliteral io format string | exit 6 | Format string literal restriction |
-| Placeholder with no corresponding argument | exit 6 | Wrong argument count |
+| Placeholder with missing argument | exit 6 | Wrong argument count |
 | `math.sqrt_f64(4.0)` | exit 6 | Unknown stdlib call |
 | `io.println("{{}}")` | exit 0 | exit 0; stdout `{}` plus newline |
 | `fn(x: i32) i32` returning `math.abs(x)` | exit 0 | exit 0; stdout `4` plus newline for input `-4` |
-| All six CLI modes on hello | exit 0 | JSON status `ok`, schema `2.0`, stage and artifact fields inspected |
+| All six CLI modes on hello | exit 0 | JSON status `ok`, schema `2.0` at probe time (current CLI emits `3.0` per `a7/compile.py`), stage and artifact fields checked |
 
-The escaped-brace and signed-absolute-value failures recorded in the original
-language audit are repaired for these inputs. The minimum signed absolute-value
-input remains unqualified. The historical audit artifacts retain the original
-diagnostics.
-
-The guide lists the current CLI flags based on `uv run a7 --help` and
-`a7/cli.py`. The mode probes confirm that `pipeline` has no default artifact,
-`compile` writes Zig, and `doc` writes Markdown. Broader error-stage testing and
-the full release gate remain the coordinating session's verification work.
+Escaped-brace and signed `math.abs` failures from the earlier audit are fixed
+for these cases; minimum signed integer `abs` remains unqualified. Mode probes
+confirm `pipeline` writes no default file, `compile` emits `.zig`, and `doc`
+writes `.md`.
 
 ## Limits
 
-The math probe checks one ordinary input per operation. It does not establish
-all numeric types, domain boundaries, non-finite behavior, overflow behavior,
-or general signed-integer absolute-value composition. The guides state those
-limits. This report does not claim browser, accessibility, deployment, or full
-release-gate acceptance; those require separate integrated evidence.
+The math probe runs one ordinary input per function and does not cover all
+numeric types, domain edges, non-finite floats, overflow cases, or general
+signed-integer `abs` composition. This report does not establish browser,
+accessibility, deployment, or release-gate passes.
 
 ## Independent reference audit
 
-After the first content pass, a second review inspected all twelve language
-reference pages against their intended coverage. Function types and callbacks,
-C-style loops, labeled breaks and continues, match alternatives and ranges,
-match expressions with captures, restricted fallthrough, arrays, slice lengths,
-string slicing, and generic constraints now have concrete examples in addition
-to descriptions and evidence links.
+A second review audited all twelve language reference pages. Function types and
+callbacks, C-style loops, labeled breaks and continues, match alternatives and
+ranges, match expressions with captures, `fall`, arrays, slice lengths, string
+slicing, and generic constraints have concrete examples and evidence links.
 
-Reproduce the additional source probes from the repository root:
+Reproduce the reference probes from the repository root:
 
 ```bash
 uv run python site/docs/verify-reference-content.py
 ```
 
-See [reference-probes.json](reference-probes.json) for source and actual results.
+Sources and outputs are recorded in [reference-probes.json](reference-probes.json):
 
 | Probe | Result |
 | --- | --- |
@@ -103,16 +93,14 @@ See [reference-probes.json](reference-probes.json) for source and actual results
 | Zero-initialized fixed array and nested array literal | A7 exit 0, Zig run exit 0, stdout `0 3` |
 | Direct `string.len` access | A7 exit 6, field access on non-struct `string` |
 | Scalar-fill fixed-array initialization | A7 exit 6, array/scalar type mismatch |
-| Top-level local `@type_set` alias | A7 exit 7, unsupported `TYPE_SET` codegen node |
+| Top-level local `@type_set` alias | Historical (2026-09-19): A7 exit 7, unsupported `TYPE_SET` codegen node (later repaired; compile-time aliases now emit no Zig in `test/test_type_set_aliases.py`) |
 | Predefined `Numeric` generic constraint | A7 exit 0, Zig run exit 0, stdout `42` |
 | Inline `@type_set(i32, i64)` generic constraint | A7 exit 0, Zig run exit 0, stdout `42` |
 
-The array, declaration, generic, and builtin pages now state the observed
-restrictions. Earlier specification-derived claims of scalar-fill support and
-direct string length access were removed. Local type-set aliases are explicitly
-separated from the predefined and inline constraints that reached native execution.
-The module page has source and restriction coverage, but no new cross-module
-qualification claim was added by this audit.
+Unsupported claims from earlier specs (scalar-fill arrays and direct
+`string.len`) were removed from the reference pages. At the time of this audit,
+local `@type_set` aliases failed codegen while predefined and inline constraints
+worked; a later compiler fix resolved `@type_set` aliases (`test/test_type_set_aliases.py`).
 
-`python3 scripts/check_docs_style.py` passed after these changes. Local links in
-the ten guides were checked against Markdown targets and repository source files.
+`python3 scripts/check_docs_style.py` passed after those edits, and local links
+in the guides were checked against Markdown targets and repository files.

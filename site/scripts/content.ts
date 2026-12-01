@@ -140,10 +140,7 @@ export function renderMarkdown(markdown: string, slug = "index") {
   };
   const html = md.renderer
     .render(tokens, md.options, {})
-    .replace(
-      /<table>/g,
-      '<div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table>',
-    )
+    .replace(/<table>/g, '<div class="table-wrap" tabindex="0"><table>')
     .replace(/<\/table>/g, "</table></div>");
   return { html, headings };
 }

@@ -1,15 +1,10 @@
-# Archive
+# Repository archive
 
-This folder stores old or non-essential project artifacts that were moved out of the repository root to keep the main workspace focused.
+The [run script](tools/run.sh) and [type repair script](tools/fix_types.py)
+moved here from the repository root on 2026-02-21. Use the
+[project README](../../README.md) for current compiler commands.
 
-Moved on 2026-02-21:
-
-- `run.sh` -> `docs/archive/tools/run.sh`
-- `fix_types.py` -> `docs/archive/tools/fix_types.py`
-
-Notes:
-
-- `docs/ERROR_ANALYSIS.md` is a historical error-analysis snapshot kept under
-  `docs/` for reference; it is not current release status.
-- Generated cache output and the old archived site copy were removed from the
-  repository. The current documentation site lives in `site/`.
+See [Error analysis](../ERROR_ANALYSIS.md) for the historical compiler snapshot
+and [Status](../STATUS.md) for current evidence. The repository removed generated
+caches and the archived site copy. The current site lives in
+[`site/`](../../site/README.md).

@@ -8,37 +8,25 @@ order: 30
 
 # Standard library
 
-A7 combines a typed hook registry with packaged A7 declarations. `std/io` and
-`std/math` are the registered modules. Their short spellings `io` and `math`
-remain recognized. Literal `std/` paths are reserved for shipped modules;
-project replacements and unavailable reserved modules fail with exit 3.
-The loader supports package-owned A7 implementation sources and their relative
-dependencies. No public implementation module is shipped yet; `std/ascii` remains
-unavailable. The registry maps existing hook signatures and argument policies to
-Zig calls and packaged runtime fragments. Current I/O and math contracts are
-unchanged.
+A7 exposes standard library modules through a typed compiler registry.
+`std/io` and `std/math` are the two registered modules (their short spellings
+`io` and `math` are also accepted). Literal `std/` paths are reserved for
+shipped modules; missing reserved modules such as `std/ascii` fail with exit
+code 3.
 
-`Option(T)` and `Result(T, E)` are canonical tagged unions available in every
-file. `Option` has `some: T` and `none: bool`; `Result` has `ok: T` and `err: E`.
-User declarations of those names fail with exit 6. Remove equivalent declarations
-or rename custom types. This prelude does not import modules or provide planned
-`std/option` and `std/result` helper functions.
+`Option(T)` and `Result(T, E)` are canonical tagged unions in the prelude of
+every file. `Option` defines `some: T` and `none: bool`; `Result` defines
+`ok: T` and `err: E`. User declarations with those names fail with exit 6. The
+prelude does not import modules or provide `std/option` or `std/result` helper
+functions.
 
 ## Registered printing effects
 
-The compiler rejects registered `io.print`, `io.println` and
-`io.eprintln` when they supply inferred/container values, `if`/`match` results
-or format arguments. These uses fail at semantic exit 6 instead of codegen
-exit 7. Direct statement effects, including deferred and FOR-header statements,
-remain valid. `println_ok` still returns a value that can be saved or matched.
-Renamed imports follow the same registration; ordinary user void bindings are
-unchanged. Broader user-function void consumption remains unresolved.
-
-Existing type and exact-constant errors retain priority. Later semantic-validator
-messages may appear only after the consuming call is fixed. Nine valid native
-controls passed across debug, release and fast with exact output and unchanged
-emitted Zig. The combined full gate passed on frozen source
-`e0c6235a43632839d50be28d2128af666be78634e8a5c50c8fcf317ef6915470`.
+`io.print`, `io.println`, and `io.eprintln` return `void` and are valid only as
+statements (including inside `defer` and `for` headers). Passing them to a
+binding, an `if` or `match` result, or a format argument fails with semantic
+exit 6. Existing type and exact-constant errors are reported first. `io.println_ok`
+returns `Result(usize, io.IoErr)` and can be saved or matched.
 
 ## Implemented modules
 
@@ -54,35 +42,32 @@ main :: fn() {
 }
 ```
 
-The first two calls write `Hello, A7!` and a newline to stdout. The third writes
-`diagnostic 42` and a newline to stderr.
+`print` and `println` write `Hello, A7!` and a newline to stdout. `eprintln`
+writes `diagnostic 42` and a newline to stderr.
 
-These are call signatures, not user-definable variadic A7 declarations:
+These are built-in call forms, not user-definable variadic A7 functions:
 
 | Call | Result | Behavior | Status |
 | --- | --- | --- | --- |
 | `io.print()` | `void` | Write an empty string to stdout | supported |
-| `io.print(format: string, values...)` | `void` | Write formatted text to stdout without adding a newline | limited |
+| `io.print(format: string, values...)` | `void` | Write formatted text to stdout without a trailing newline | limited |
 | `io.println()` | `void` | Write a newline to stdout | supported |
 | `io.println(format: string, values...)` | `void` | Write formatted text and a newline to stdout | limited |
 | `io.eprintln()` | `void` | Write a newline to stderr | supported |
 | `io.eprintln(format: string, values...)` | `void` | Write formatted text and a newline to stderr | limited |
 
-The format must be a string literal. Each `{}` consumes one value. The number
-of placeholders must equal the number of trailing arguments. `{{` prints `{`
-and `}}` prints `}` without consuming an argument. Other brace text, such as
-`{ }`, prints literally. The backend chooses Zig placeholders from argument types.
-The `print`, `println` and `eprintln` calls return no value and must be used as statements. This special
-stdlib formatting support does not make user-defined variadic functions available.
-General formatting of arbitrary aggregate types is unverified; prefer scalar
-numbers, strings, booleans, and characters as in the checked examples.
+The format argument must be a string literal. Each `{}` placeholder consumes
+one trailing argument, and counts must match. `{{` prints `{` and `}}` prints
+`}` without consuming an argument; other brace text such as `{ }` prints
+literally. Formatting arbitrary aggregate values is unverified, so stick to
+numbers, strings, booleans, and characters.
 
 ### Recoverable I/O
 
 | Call | Result | Input rule |
 | --- | --- | --- |
 | `io.println_ok(format, values...)` | `Result(usize, io.IoErr)` | Same literal-format rule as `println`; empty printing is supported |
-| `io.read_line(buf)` | `Result(usize, io.IoErr)` | Exactly one mutable `[]u8`; use a slice of a fixed array |
+| `io.read_line(buf)` | `Result(usize, io.IoErr)` | One mutable `[]u8` slice (for example a slice of a stack array) |
 
 ```a7
 io :: import "std/io"
@@ -96,16 +81,15 @@ main :: fn() {
 }
 ```
 
-`println_ok` counts bytes including the newline. `read_line` stores and counts the consumed
-newline and preserves remaining input for later reads. A full
-buffer returns its count; a later call continues the line. EOF after bytes returns
-that partial count. EOF before bytes returns `io.IoErr.EndOfStream`. An empty
-buffer returns `ok(0)` without consuming input. The other error variants are
-`WriteFailed`, `FlushFailed` and `ReadFailed`.
+`println_ok` counts written bytes including the newline. `read_line` stores and
+counts the newline and leaves remaining bytes for later reads. A full buffer
+returns its byte count so the next call continues the line. EOF after bytes
+returns the partial count; EOF before any bytes returns `io.IoErr.EndOfStream`.
+An empty buffer returns `ok(0)` without reading. Other error variants are
+`WriteFailed`, `FlushFailed`, and `ReadFailed`.
 
-Each file that names `io.IoErr` must import `io`. Results can be saved, passed to
-ordinary functions and returned by wrappers. Errors require explicit `match`;
-there is no propagation operator.
+Files that name `io.IoErr` must import `io`. Errors require explicit `match`
+handling; there is no error-propagation operator.
 
 ### std/math
 
@@ -119,49 +103,45 @@ main :: fn() {
 }
 ```
 
-The following notation uses `F` for `f32` or `f64`, and `N` for a compatible
-numeric type. These are descriptions of the checked call rules, not exported
-A7 type aliases. Transcendental functions require floating-point arguments.
+In the table below, `F` stands for `f32` or `f64`, and `N` stands for a
+compatible numeric type. Transcendental functions require floating-point
+arguments.
 
 | Call | Semantic result type | Operation | Status |
 | --- | --- | --- | --- |
 | `math.sqrt(x: F)` | `F` | Square root | supported for checked floating inputs |
 | `math.abs(x: N)` | `N` | Absolute value | limited for signed integers |
-| `math.floor(x: F)` | `F` | Round down to an integral floating value | supported |
-| `math.ceil(x: F)` | `F` | Round up to an integral floating value | supported |
-| `math.sin(x: F)` | `F` | Sine of an angle in radians | supported |
-| `math.cos(x: F)` | `F` | Cosine of an angle in radians | supported |
-| `math.tan(x: F)` | `F` | Tangent of an angle in radians | supported |
+| `math.floor(x: F)` | `F` | Round down to an integral float | supported |
+| `math.ceil(x: F)` | `F` | Round up to an integral float | supported |
+| `math.sin(x: F)` | `F` | Sine in radians | supported |
+| `math.cos(x: F)` | `F` | Cosine in radians | supported |
+| `math.tan(x: F)` | `F` | Tangent in radians | supported |
 | `math.log(x: F)` | `F` | Natural logarithm | supported for checked positive inputs |
-| `math.exp(x: F)` | `F` | Exponential with base e | supported |
+| `math.exp(x: F)` | `F` | Base-e exponential | supported |
 | `math.min(a: N, b: N)` | Compatible numeric type | Smaller argument | limited to compatible numeric arguments |
 | `math.max(a: N, b: N)` | Compatible numeric type | Larger argument | limited to compatible numeric arguments |
 
-Every unary call requires exactly one argument; `min` and `max` require two.
-For `min` and `max`, one argument type must be assignable to the other. Prefer
-matching explicit types. Math calls lower to Zig builtins. Signed `abs` results
-are converted back to the input type, so `abs` can return `i32` from an `i32`
-function. The minimum signed value has no positive value in the same type;
-that input wraps to itself in every build profile. Domain errors, non-finite values, and
-integer edge values are not a general checked guarantee of these docs.
+Unary calls take one argument; `min` and `max` take two arguments where one
+type is assignable to the other (prefer matching explicit types). Math calls
+lower to Zig builtins. Signed `abs` converts the result back to the input type,
+and the minimum signed integer wraps to itself in every build profile. Domain
+errors, non-finite floats, and integer edge values are not checked guarantees.
 
-Standard-library operations must be called directly. Assigning `math.sqrt`
-or another registered operation to a function variable is rejected.
-
-Typed names such as `sqrt_f32` and `sqrt_f64` are unavailable. They appear in
-specification planning material but are not registered calls.
+Call standard-library operations directly; assigning `math.sqrt` or another
+registered operation to a function variable is rejected. Typed spellings such as
+`sqrt_f32` and `sqrt_f64` from specification planning notes are not registered.
 
 ## Not registered yet
 
 | API | Status | Qualification |
 | --- | --- | --- |
-| `std/mem`, `std/string` | unavailable | Repository stub files are not registered. |
-| `std/random`, `std/debug` | planned | No current registry entry. |
-| Growable collections | planned | No current collection modules or automatic memory lowering. |
-| File and network I/O | unavailable | No current stdlib API. |
-| Concurrency primitives | planned | Require language and compiler prerequisites. |
+| `std/mem`, `std/string` | unavailable | Stub files in the repo are not registered. |
+| `std/random`, `std/debug` | planned | No registry entries exist. |
+| Growable collections | planned | No collection modules or automatic memory lowering exist. |
+| File and network I/O | unavailable | No current standard-library API exists. |
+| Concurrency primitives | planned | Waiting on language and compiler prerequisites. |
 
-See [status](/a7-py/docs/status.md) and [builtins](/a7-py/docs/language/builtins.md).
+See [Status](/a7-py/docs/status.md) and [Builtins](/a7-py/docs/language/builtins.md).
 Evidence: [registry](https://github.com/code5717/a7-py/blob/master/a7/stdlib/__init__.py),
 [io entries](https://github.com/code5717/a7-py/blob/master/a7/stdlib/io.py),
 [math entries](https://github.com/code5717/a7-py/blob/master/a7/stdlib/math.py),

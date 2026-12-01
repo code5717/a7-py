@@ -19,7 +19,7 @@ existed when this report was written.
 - **Files with errors**: 31 (86%)
 - **Total unique error types**: ~30
 
-## Files Without Errors ✅
+## Files Without Errors
 
 1. `000_empty.a7` - Empty program
 2. `003_comments.a7` - Comments only
@@ -285,22 +285,22 @@ error: Already defined: Variable 'i'
 
 | File | Error Count | Primary Issues |
 |------|-------------|----------------|
-| 000_empty.a7 | 0 | ✅ None |
+| 000_empty.a7 | 0 | None |
 | 001_hello.a7 | 3 | io module |
 | 002_var.a7 | 20 | io module, type inference |
-| 003_comments.a7 | 0 | ✅ None |
+| 003_comments.a7 | 0 | None |
 | 004_func.a7 | 28 | io module, return types, symbol resolution |
 | 005_for_loop.a7 | 80 | io module, loop vars, type inference |
 | 006_if.a7 | 59 | io module, symbol resolution |
 | 007_while.a7 | 58 | io module, loop vars, type inference |
-| 008_switch.a7 | 0 | ✅ None |
+| 008_switch.a7 | 0 | None |
 | 009_struct.a7 | 19 | io module, struct field access |
 | 010_enum.a7 | 8 | enum variant access |
 | 011_memory.a7 | 266 | io module, pointer ops, symbol resolution |
 | 012_arrays.a7 | 178 | io module, array indexing, type inference |
 | 013_pointers.a7 | 223 | io module, pointer ops, type inference |
 | 014_generics.a7 | 46 | io module, generic instantiation |
-| 015_types.a7 | 0 | ✅ None |
+| 015_types.a7 | 0 | None |
 | 016_unions.a7 | 3 | union tag access |
 | 017_methods.a7 | 72 | method resolution, symbol resolution |
 | 018_modules.a7 | 30 | module system, type checking |
@@ -308,7 +308,7 @@ error: Already defined: Variable 'i'
 | 020_operators.a7 | 134 | io module, compound assignments |
 | 021_control_flow.a7 | 13 | io module, return types |
 | 022_function_pointers.a7 | 46 | function pointer types, symbol resolution |
-| 023_inline_structs.a7 | 0 | ✅ None |
+| 023_inline_structs.a7 | 0 | None |
 | 024_defer.a7 | 61 | io module, defer semantics, pointer ops |
 | 025_linked_list.a7 | 142 | pointer ops, struct access, symbol resolution |
 | 026_binary_tree.a7 | 176 | pointer ops, tree traversal, symbol resolution |

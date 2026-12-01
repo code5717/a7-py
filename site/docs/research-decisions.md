@@ -1,43 +1,91 @@
 # Website design decisions
 
-Reviewed 2026-09-19. These decisions implement the user's approved option 2 plan. They do not change A7 syntax or compiler behavior.
+Reviewed 2026-09-19. These decisions implement the approved option 2 plan and
+do not change A7 syntax or compiler behavior.
 
 ## Reading and navigation
 
-Use a persistent documentation rail, a readable article column, and an optional page outline. Collapse navigation into native disclosures on smaller screens so it works without JavaScript. Separate the guided tour from exhaustive language reference. This applies the distinction between learning and information retrieval in [Diátaxis](https://diataxis.fr/).
+Use a persistent navigation rail, a centered article column, and an optional
+page outline. Collapse navigation into native disclosures on narrow screens so
+the menu works without JavaScript. Separate the guided tour from the exhaustive
+language reference, applying the [Diátaxis](https://diataxis.fr/) split between
+learning and reference lookup.
 
-The 2026-11 landing + responsive pass keeps that IA. The home route adds a brand-first hero (large A7, one sentence, two CTAs, full-bleed code visual) before the shared shell. Responsive hardening covers safe-area insets, short-height orientations, local overflow for tables and code, and progressive fold / viewport-segment dual-pane rules. Fold hardware coverage is only as strong as the CSS APIs the browser exposes; record simulations separately from device claims.
+The 2026-11 landing and responsive pass keeps that structure. The home route
+adds a hero block (large `A7` heading, one-sentence summary, two CTAs, and a
+code panel) above the shared shell. Responsive rules handle safe-area insets,
+short-height viewports, local scrolling for wide tables and code blocks, and
+progressive dual-pane fold layouts. Fold support depends on the CSS APIs a
+browser exposes; record simulations separately from physical device runs.
 
-No option 2 concept image was located by the initial repository filename search. The written approved plan is the design authority for the docs shell. The Project store brief `site-responsive-redesign.md` (approach 3) is the authority for the landing and fold/responsive additions. Existing screenshots under `docs/audits/2026-09-19/browser/` record the previous site, not acceptance of this rebuild. Do not claim a pixel comparison against an unavailable reference.
+No option 2 concept image was found in the repository. The written plan governs
+the docs shell, and `site-responsive-redesign.md` (approach 3) governs the
+landing hero and responsive additions. Existing screenshots in
+`docs/audits/2026-09-19/browser/` record the earlier site, not acceptance of
+this rebuild.
+
+The 2026-12-01 review found that the landing code panel pushed quick-start
+commands below the fold and that mobile navigation filled too much of the
+opening screen. The landing panel now sizes to its content, and mobile layouts
+tighten disclosure spacing. Search closes when an on-page result is chosen and
+focuses that heading; Escape and Close return focus to the Search button.
 
 ## Typography
 
-Use Inter Variable for prose and navigation, with JetBrains Mono for literal source and terminal commands. Inter documents optical sizing and tabular figures. JetBrains documents its code-oriented character design. These properties suit this layout; they do not prove Inter is the fastest font for every reader. Research found substantial individual variation in reading speed across fonts.
+Use Inter Variable for prose and navigation, and JetBrains Mono for code and
+terminal commands. Inter supplies optical sizing and tabular figures, while
+JetBrains Mono prioritizes code legibility. Neither choice proves faster reading
+for every user, as [Adobe Research](https://research.adobe.com/publication/towards-individuated-reading-experiences-different-fonts-increase-reading-speed-for-different-individuals/)
+measured wide individual variation across fonts.
 
-- [Inter documentation and license links](https://rsms.me/inter/)
+- [Inter documentation and licenses](https://rsms.me/inter/)
 - [JetBrains Mono documentation](https://www.jetbrains.com/lp/mono/)
-- [Individual reading differences, Adobe Research](https://research.adobe.com/publication/towards-individuated-reading-experiences-different-fonts-increase-reading-speed-for-different-individuals/)
 
-Self-host pinned WOFF2 files and retain license notices. Use swap display, preload only the primary prose font, and test blocked fonts. A preload can improve discovery but also competes for bandwidth; excessive preloading is not a substitute for measuring the page. See [web.dev font delivery guidance](https://web.dev/articles/font-best-practices).
+Self-host pinned WOFF2 files with their license notices. Use `font-display: swap`,
+preload only the primary prose font, and test with fonts blocked. Excessive
+preloading competes for bandwidth without replacing actual page measurement
+([web.dev font guidance](https://web.dev/articles/font-best-practices)).
 
-Set body text to 1.0625rem with a 1.65 line height and prose width near 65ch. Use 0.9375rem code with a 1.6 line height. Disable code ligatures to retain literal operators. These dimensions are project choices from the approved plan.
+Set body copy to `1.0625rem` (`1.65` line height) with prose width near `65ch`,
+and code to `0.9375rem` (`1.6` line height) with ligatures disabled so operators
+stay literal.
 
 ## Contrast and interaction
 
-Use the plan's neutral light and dark backgrounds and restrained red links. Underline article links and provide a visible focus outline. Status text must state supported, limited, unavailable, planned, or unverified rather than relying on color. Validate actual rendered pairings, including secondary surfaces, against [WCAG contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [use of color guidance](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+Use neutral light and dark backgrounds with restrained red links. Underline
+article links and show clear focus outlines. Status badges must print
+`supported`, `limited`, `unavailable`, `planned`, or `unverified` in text rather
+than relying on color alone. Check rendered surfaces against
+[WCAG contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+and [use-of-color guidance](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
 
-Review reflow at a 320 CSS pixel width and enlarged text. Keep code and wide tables in local overflow containers. Test spacing overrides without hidden or overlapping content. These checks follow [reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) and [text spacing guidance](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html). Passing a viewport sweep alone is not complete accessibility acceptance.
+Test reflow at `320px` width and enlarged text. Keep wide code and tables inside
+local overflow containers, and test spacing overrides for clipped or overlapping
+text ([WCAG reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+and [text spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html)).
+A passing viewport sweep does not replace full accessibility testing.
 
 ## Diagrams
 
-Simple compiler and memory explanations use semantic HTML with explicit labels and equivalent text. Labels remain visible without hovering. Complex diagrams need a caption and an explanation that preserves the relationships, following [W3C complex-image guidance](https://www.w3.org/WAI/tutorials/images/complex/). Do not invent performance charts or completion percentages.
+Simple compiler and memory flows use semantic HTML with visible labels and
+equivalent plain text ([W3C complex-image guidance](https://www.w3.org/WAI/tutorials/images/complex/)).
+Do not invent performance charts or completion percentages.
 
 ## Agent retrieval
 
-Keep `llms.txt` a concise grouped Markdown index. Recommend selective retrieval, with `llms-full.txt` available for consumers that need the complete corpus. Each document has a Markdown twin; structured metadata describes features, qualifications, evidence, and source revision. A revision identifies a source snapshot and is not proof of correctness.
+Keep `llms.txt` a concise grouped Markdown index for selective retrieval, with
+`llms-full.txt` available when consumers need the full corpus. Each page has a
+Markdown twin, and `manifest.json` records features, status qualifications,
+evidence links, and a documentation SHA-256 digest (not a correctness proof).
 
-The [llms.txt proposal](https://llmstxt.org/) describes a discovery convention. The fetched page labels its current text v2. Adoption by a particular agent is not guaranteed. Preserve the project's established URLs and ordinary Markdown links independently of proposal revisions.
+The [llms.txt proposal](https://llmstxt.org/) (currently labeled v2) is a
+discovery convention whose adoption varies by client. Keep URLs and standard
+Markdown links stable independently of proposal changes.
 
 ## Evidence boundaries
 
-Compiler tests establish only the behaviors they exercise. Parser acceptance cannot establish native execution support. Browser captures establish only the states and viewports inspected. Record unsupported features and unresolved specification conflicts explicitly. The final verification report must distinguish automated checks, manual inspection, and skipped checks.
+Compiler tests cover only the behaviors they execute, and parser acceptance does
+not prove native execution. Browser captures establish only the inspected
+viewports and states. Record unsupported features and spec conflicts explicitly,
+and separate automated checks, manual inspections, and skipped checks in every
+verification report.

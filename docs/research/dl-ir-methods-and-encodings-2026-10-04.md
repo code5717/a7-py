@@ -638,4 +638,4 @@ Any new IR, transformation rule or language behavior needs its own design and ap
 
 This companion and the overview are dated research snapshots. Primary links identify the published methods; proposed schemas, equations and experiments are labeled in the text. The research includes repository-source inspection and the finite arithmetic checks described above. No model was trained, no paper benchmark was reproduced, and no A7 compiler behavior was changed.
 
-The accompanying PDF combines the overview with this technical companion. Document checks cover Markdown structure, local links, style and PDF rendering. Compiler release gates are outside this documentation-only task.
+The original review checked Markdown structure, local links, and style. It also checked the rendering of the former print edition, which combined both reports. The research review did not run compiler release gates.

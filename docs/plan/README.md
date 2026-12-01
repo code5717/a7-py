@@ -1,56 +1,58 @@
 # A7 v1 plan
 
-Start with [Status](../STATUS.md) for implemented behavior and gaps, then the
-[delivery roadmap](delivery-roadmap.md) for work order and completion evidence.
-Those two files own current todos. This index points to decisions, research and
-history; it does not maintain another task list.
+The [delivery roadmap](delivery-roadmap.md) tracks work order and completion
+evidence. [Status](../STATUS.md) tracks implemented behavior and gaps.
 
 ## Current delivery sequence
 
 | Need | Start here |
 | --- | --- |
 | Continue the compiler work | [CPU/compiler continuation prompt](goal-prompt.md) |
-| Read the latest evidence snapshot | [October 18 handoff](HANDOFF-2026-10-18.md) |
+| Read the latest dated handoff | [October 19 handoff](HANDOFF-2026-10-19.md) |
+| Read the preceding handoff | [October 18 handoff](HANDOFF-2026-10-18.md) |
 | Check an approval and its exact limits | [Decision ledger](decisions.md) |
 | Check current enforcement | [Safety contract](../SAFETY_CONTRACT.md) |
-| Prepare a proposal | [Decision packets](packets/) |
-| Study automatic-memory design | [Memory plan](memory.md) |
+| Find verification and packaging commands | [Release checklist](../RELEASE.md) |
 | Run feature-specific Claude audits | [Claude review protocol](claude-feature-reviews.md) |
+
+[Decision L73](decisions.md#full-v1-completion-boundary-2026-10-07) defines
+the V1 publication requirements, including evidence of GPU execution.
+[Decision L75](decisions.md#gpu-execution-deferred-for-zig-research-2026-10-07)
+defers GPU execution work. The continuation prompt and roadmap define the
+active CPU/compiler scope and review limits.
+
+## Proposals and research
+
+| Need | Start here |
+| --- | --- |
+| Prepare or review a proposal | [Decision packets](packets/README.md) |
+| Study the proposed automatic-memory design | [Memory plan](memory.md) |
 | Find advisory studies | [Research index](research/README.md) |
 | Trace ideas from other languages | [Language inspirations](../inspirations.md) |
-| Find compiler and release commands | [Release checklist](../RELEASE.md) |
 
-The ledger records user decisions; research does not grant approval. A planned
-feature or an isolated passing check is not a qualified release. L73 defines the
-V1 publication scope. GPU execution is deferred in the current workstream; its
-required publication evidence is not waived. Use the continuation prompt and
-roadmap for the active CPU/compiler scope and review limits.
+The decision ledger records user approvals. The release checklist and roadmap
+describe the checks and evidence required for release qualification.
 
 ## Where things go
 
-- Current todos and dispositions: [Status](../STATUS.md) and the
-  [delivery roadmap](delivery-roadmap.md).
-- User decisions: [ledger](decisions.md), preserving the user's wording and scope.
-- Session evidence: dated `HANDOFF-<date>.md` files. Preserve prior snapshots;
-  record new progress in Status and the roadmap.
-- Advisory research: [research/](research/README.md). Keep proposals distinct
-  from approved behavior and observed implementation.
-- Scratch and raw evidence: repository `tmp/<topic>-YYYY-MM-DD/` directories.
-  Preserve every path cited by docs; do not add loose top-level scratch files.
+| Material | Where it belongs |
+| --- | --- |
+| Current todos and dispositions | [Status](../STATUS.md) and [delivery roadmap](delivery-roadmap.md) |
+| User decisions | [Decision ledger](decisions.md), with the user's wording and scope |
+| Session evidence | Dated `HANDOFF-<date>.md` files. Preserve prior snapshots and record new progress in Status and the roadmap. |
+| Advisory research | [Plan research](research/README.md). Label proposals, approved behavior, and observed implementation. |
+| Scratch and raw evidence | `tmp/<topic>-YYYY-MM-DD/`. Preserve every path the docs cite. |
 
 ## Historical plan and audits
 
-The [archived plan](archive/v1-plan-before-2026-10-16.md) preserves the previous
-index's full planning text, dated probes and proposed work tracks. Its original
-start date is 2026-09-15. Historical failures and proposals are not fresh
-reproductions or current approvals. The [execution record](execution.md),
-[language audit checklist](audit/language-audit-checklist.md) and
-[historical open items](audit/open-items.md) retain their existing locations.
-Older handoffs and research files have not moved.
+The [archived plan](archive/v1-plan-before-2026-10-16.md) preserves the plan
+started on 2026-09-15, including dated probes and proposed work tracks.
+Related records include the [execution record](execution.md),
+[language audit checklist](audit/language-audit-checklist.md), and
+[historical open items](audit/open-items.md).
 
-The links below preserve the old section anchors for existing citations. Read
-the archived observation with its date, then check its current disposition in
-the ledger and roadmap.
+The links below preserve the section anchors used in earlier citations. Use
+the ledger and roadmap to check the current disposition of an archived item.
 
 - <a id="summary"></a>[Summary](archive/v1-plan-before-2026-10-16.md#summary)
 - <a id="direction"></a>[Direction](archive/v1-plan-before-2026-10-16.md#direction)
