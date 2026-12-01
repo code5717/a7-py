@@ -252,8 +252,17 @@ class A7Compiler:
                     compiler_error=CompilerError(f"Expected .a7 file, got: {input_path}"),
                 )
 
+            if output_path is not None and not output_path:
+                return self._finish_with_failure(
+                    result,
+                    ExitCode.USAGE,
+                    "usage",
+                    "Output path must not be empty",
+                    start,
+                    compiler_error=CompilerError("Output path must not be empty"),
+                )
             compile_output = (
-                output_path or self._generate_output_path(input_path)
+                (output_path if output_path is not None else self._generate_output_path(input_path))
                 if self.mode == CompileMode.COMPILE else None
             )
             doc_output = self.doc_path
@@ -370,7 +379,6 @@ class A7Compiler:
                     search_paths=[
                         file_dir,
                         str(Path(file_dir) / "stdlib"),
-                        str(Path(__file__).parent.parent / "stdlib"),
                     ]
                 )
                 entry_errors: list[Any] = []
@@ -652,15 +660,15 @@ class A7Compiler:
             needs_codegen = self.mode in codegen_modes
             if needs_codegen and ast is not None:
                 codegen_start = perf_counter()
-                preprocessor = ASTPreprocessor(
-                    symbol_table=symbol_table,
-                    type_map=type_map,
-                    stdlib=StdlibRegistry(),
-                )
-                ast = preprocessor.process(ast)
-                result.ast = ast
-
                 try:
+                    preprocessor = ASTPreprocessor(
+                        symbol_table=symbol_table,
+                        type_map=type_map,
+                        stdlib=StdlibRegistry(),
+                    )
+                    ast = preprocessor.process(ast)
+                    result.ast = ast
+
                     codegen = get_backend(self.backend)
                     target_code = codegen.generate(
                         ast,

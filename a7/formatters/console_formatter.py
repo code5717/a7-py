@@ -653,25 +653,121 @@ class ConsoleFormatter:
             return f"[magenta]{kind.lower()}[/magenta]"
 
     def _format_pattern(self, pattern) -> str:
-        """One match pattern as source-like text."""
-        def literal_text(holder) -> str:
-            literal = getattr(holder, "literal", None)
-            if literal is None:
-                return "?"
-            return str(literal.raw_text or literal.literal_value)
+        """One match pattern as source-like text (iterative)."""
+        if pattern is None or not hasattr(pattern, "kind"):
+            return "?"
+        unary_prefixes = {
+            "NEG": "-",
+            "POS": "+",
+            "NOT": "!",
+            "BITWISE_NOT": "~",
+        }
+        parts = []
+        seen = set()
+        stack = [("visit", pattern)]
+        while stack:
+            action, item = stack.pop()
+            if action == "text":
+                parts.append(item)
+                continue
+            if action == "leave":
+                seen.discard(item)
+                continue
+            node = item
+            if node is None or not hasattr(node, "kind"):
+                parts.append("?")
+                continue
+            node_id = id(node)
+            if node_id in seen:
+                parts.append("<cycle>")
+                continue
+            seen.add(node_id)
+            stack.append(("leave", node_id))
+            kind = node.kind.name
+            if kind == "PATTERN_WILDCARD":
+                parts.append("_")
+            elif kind in ("PATTERN_IDENTIFIER", "IDENTIFIER"):
+                parts.append(node.name or "?")
+            elif kind == "PATTERN_ENUM":
+                parts.append(f"{node.enum_type or ''}.{node.variant or '?'}")
+            elif kind == "PATTERN_LITERAL":
+                literal = getattr(node, "literal", None)
+                if literal is None:
+                    parts.append("?")
+                else:
+                    val = literal.raw_text if literal.raw_text is not None else literal.literal_value
+                    parts.append(str(val) if val is not None else "?")
+            elif kind == "LITERAL":
+                val = node.raw_text if node.raw_text is not None else node.literal_value
+                parts.append(str(val) if val is not None else "?")
+            elif kind == "UNARY":
+                op_name = node.operator.name if getattr(node, "operator", None) else ""
+                prefix = unary_prefixes.get(op_name, "?")
+                parts.append(prefix)
+                stack.append(("visit", getattr(node, "operand", None)))
+            elif kind == "FIELD_ACCESS":
+                stack.append(("text", f".{getattr(node, 'field', None) or '?'}"))
+                stack.append(("visit", getattr(node, "object", None)))
+            elif kind == "PATTERN_RANGE":
+                stack.append(("visit", getattr(node, "end", None)))
+                stack.append(("text", ".."))
+                stack.append(("visit", getattr(node, "start", None)))
+            else:
+                parts.append(kind.lower())
+        return "".join(parts)
 
-        kind = pattern.kind.name
-        if kind == "PATTERN_WILDCARD":
-            return "_"
-        if kind == "PATTERN_IDENTIFIER":
-            return pattern.name or "?"
-        if kind == "PATTERN_ENUM":
-            return f"{pattern.enum_type or ''}.{pattern.variant or '?'}"
-        if kind == "PATTERN_LITERAL":
-            return literal_text(pattern)
-        if kind == "PATTERN_RANGE":
-            return f"{literal_text(pattern.start)}..{literal_text(pattern.end)}"
-        return kind.lower()
+    def _format_assignment_target(self, target) -> str:
+        """Render an assignment target (identifier, field access, or index) iteratively."""
+        if target is None or not hasattr(target, "kind"):
+            return "?"
+        unary_prefixes = {
+            "NEG": "-",
+            "POS": "+",
+            "NOT": "!",
+            "BITWISE_NOT": "~",
+        }
+        parts = []
+        seen = set()
+        stack = [("visit", target)]
+        while stack:
+            action, item = stack.pop()
+            if action == "text":
+                parts.append(item)
+                continue
+            if action == "leave":
+                seen.discard(item)
+                continue
+            node = item
+            if node is None or not hasattr(node, "kind"):
+                parts.append("?")
+                continue
+            node_id = id(node)
+            if node_id in seen:
+                parts.append("<cycle>")
+                continue
+            seen.add(node_id)
+            stack.append(("leave", node_id))
+            kind = node.kind.name
+            if kind == "IDENTIFIER":
+                parts.append(node.name or "?")
+            elif kind == "FIELD_ACCESS":
+                stack.append(("text", f".{getattr(node, 'field', None) or '?'}"))
+                stack.append(("visit", getattr(node, "object", None)))
+            elif kind == "INDEX":
+                stack.append(("text", "]"))
+                stack.append(("visit", getattr(node, "index", None)))
+                stack.append(("text", "["))
+                stack.append(("visit", getattr(node, "object", None)))
+            elif kind == "LITERAL":
+                val = node.raw_text if node.raw_text is not None else node.literal_value
+                parts.append(str(val) if val is not None else "?")
+            elif kind == "UNARY":
+                op_name = node.operator.name if getattr(node, "operator", None) else ""
+                parts.append(unary_prefixes.get(op_name, "?"))
+                stack.append(("visit", getattr(node, "operand", None)))
+            else:
+                parts.append(kind.lower())
+        return "".join(parts)
 
     def format_statement_label(self, stmt) -> str:
         """Format a statement label with detailed information."""
@@ -713,12 +809,8 @@ class ConsoleFormatter:
         # Assignment statements
         elif kind == "ASSIGNMENT":
             if hasattr(stmt, "target"):
-                target_name = "?"
-                if hasattr(stmt.target, "name"):
-                    target_name = stmt.target.name
-                elif hasattr(stmt.target, "field"):
-                    target_name = f"_.{stmt.target.field}"
-                stmt_label += f" [yellow]{target_name}[/yellow]"
+                target_name = self._format_assignment_target(stmt.target)
+                stmt_label += f" [yellow]{escape(target_name)}[/yellow]"
 
             if hasattr(stmt, "operator") and stmt.operator:
                 op_str = "="

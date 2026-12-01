@@ -619,8 +619,14 @@ class Tokenizer:
             if text == "0" and char in "XBO":
                 return
             reason = f"'{char}' cannot follow the number '{text}'"
-        elif char == "." and _is_digit(self.peek_char()):
-            reason = f"a second '.{self.peek_char()}' cannot follow the number '{text}'"
+        elif char == "." and self.peek_char() is not None:
+            nxt = self.peek_char()
+            if _is_digit(nxt):
+                reason = f"a second '.{nxt}' cannot follow the number '{text}'"
+            elif nxt == "_" or (nxt.isascii() and nxt.isalpha()):
+                reason = f"'.{nxt}' cannot follow the number '{text}'"
+            else:
+                return
         else:
             return
         raise TokenizerError.from_type_and_location(
@@ -887,6 +893,15 @@ class Tokenizer:
                 self.source_lines,
                 "Expected a name after '@' (a loop label or an intrinsic such as @type_set)",
             )
+        if len(builtin_text) > MAX_IDENTIFIER_LENGTH:
+            raise TokenizerError.from_type_and_location(
+                TokenizerErrorType.TOO_LONG_IDENTIFIER,
+                self.line,
+                start_column,
+                len(builtin_text),
+                self.filename,
+                self.source_lines,
+            )
         self._add_token(TokenType.BUILTIN_ID, builtin_text)
 
     def _try_operator(self) -> bool:
@@ -1086,6 +1101,16 @@ class Tokenizer:
         ):
             type_name += self.current_char()
             self.advance()
+
+        if len(type_name) > MAX_IDENTIFIER_LENGTH:
+            raise TokenizerError.from_type_and_location(
+                TokenizerErrorType.TOO_LONG_IDENTIFIER,
+                self.line,
+                saved_column,
+                len(type_name),
+                self.filename,
+                self.source_lines,
+            )
 
         self._add_token(TokenType.GENERIC_TYPE, type_name)
         return True

@@ -134,7 +134,7 @@ main :: fn() {
     assert len(result.failure.details) == 1
     error = result.failure.details[0]
     assert error['span']['start_line'] == 5
-    assert 'callee use at line 2, column 5' in error['message']
+    assert 'callee use in main.a7 at line 2, column 5' in error['message']
 
 
 @pytest.mark.parametrize('guard,argument,expected', [('', 'values', 0), ('', 'nil', 6), ('if a == nil { ret }; ', 'nil', 0)])

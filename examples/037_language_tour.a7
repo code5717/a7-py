@@ -3,9 +3,9 @@
 // Read this file top-to-bottom for a compact tour of the current stable
 // language surface. Every section is runnable and verified through Zig.
 //
-// Guard rails: source recursion is rejected, `fall` is allowed in any
-// non-final match arm and is an error in the last one, and tagged union tag
-// workflows are not implemented.
+// Guard rails: source recursion is rejected, and `fall` is allowed in any
+// non-final match arm and is an error in the last one. Tagged unions use
+// `union(tag)` with `case .variant(name):` for non-string payloads (see 016_unions).
 
 io :: import "std/io"
 

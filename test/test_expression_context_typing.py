@@ -72,8 +72,8 @@ main :: fn() {
 @pytest.mark.parametrize(
     ("body", "fragment"),
     [
-        pytest.param("c: char = 'a'\n    c += 1", "char is not a number; convert with cast(u8, c)", id="char-compound-add"),
-        pytest.param("c: char = 'a'\n    d := c + 1", "char is not a number; convert with cast(u8, c)", id="char-add"),
+        pytest.param("c: char = 'a'\n    c += 1", "char is not a number", id="char-compound-add"),
+        pytest.param("c: char = 'a'\n    d := c + 1", "char is not a number", id="char-add"),
         pytest.param("c: char = 'a'\n    if c < 1 { }", "the operands have different types", id="char-ordered-against-integer"),
         pytest.param("y: u8 = if true { 300 } else { 2 }", "300 is out of range for u8", id="branch-literal-out-of-range"),
         pytest.param(

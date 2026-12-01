@@ -28,7 +28,7 @@ _AST_LIST_ATTRS = (
     'declarations', 'statements', 'parameters', 'arguments',
     'fields', 'variants', 'field_inits', 'elements',
     'cases', 'else_case', 'patterns', 'imported_items',
-    'generic_params', 'parameter_types', 'types',
+    'generic_params', 'where_clause', 'parameter_types', 'types',
     'type_args', 'type_arguments',
 )
 
@@ -40,7 +40,7 @@ _AST_SINGLE_ATTRS = (
     'then_expr', 'else_expr', 'return_type', 'param_type',
     'field_type', 'element_type', 'target_type',
     'explicit_type', 'statement', 'literal', 'size',
-    'constraint', 'variant_type', 'struct_type',
+    'constraint', 'variant_type', 'struct_type', 'inline_type',
     'resolved_type',
 )
 
@@ -241,17 +241,23 @@ class ASTPreprocessor:
         if not field_inits:
             return
 
-        # Look up struct definition
-        struct_name = None
-        if isinstance(node.struct_type, str):
-            struct_name = node.struct_type
-        elif isinstance(node.struct_type, ASTNode) and node.struct_type.name:
-            struct_name = node.struct_type.name
+        # Look up struct definition (inline struct literals carry their schema on inline_type)
+        field_names: Optional[List[str]] = None
+        if node.struct_type == "__inline__":
+            inline_type = getattr(node, "inline_type", None)
+            if isinstance(inline_type, ASTNode) and inline_type.fields:
+                field_names = [f.name for f in inline_type.fields if f.name]
+        else:
+            struct_name = None
+            if isinstance(node.struct_type, str):
+                struct_name = node.struct_type
+            elif isinstance(node.struct_type, ASTNode) and node.struct_type.name:
+                struct_name = node.struct_type.name
+            if struct_name and struct_name in self._struct_defs:
+                field_names = self._struct_defs[struct_name]
 
-        if not struct_name or struct_name not in self._struct_defs:
+        if not field_names:
             return
-
-        field_names = self._struct_defs[struct_name]
         if len(field_inits) > len(field_names):
             return  # Too many inits; leave for error reporting
 
@@ -384,6 +390,13 @@ class ASTPreprocessor:
                 used.add(n.name)
             elif n.kind == NodeKind.TYPE_IDENTIFIER and n.name:
                 used.add(n.name)
+            elif n.kind == NodeKind.PATTERN_IDENTIFIER and n.name:
+                if not getattr(n, "is_capture_pattern", False):
+                    used.add(n.name)
+            elif n.kind == NodeKind.PATTERN_ENUM and n.enum_type:
+                used.add(n.enum_type)
+                if "." in n.enum_type:
+                    used.add(n.enum_type.split(".", 1)[0])
 
         _walk_ast_iterative(node, visitor)
         return used
