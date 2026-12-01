@@ -42,6 +42,7 @@ def test_check_full_pipeline_and_legacy_json_without_zig(tmp_path):
     assert human.returncode == 6 and 'missing_function' in human.stderr
 
 
+@pytest.mark.zig
 @pytest.mark.parametrize('profile', ['debug', 'release', 'fast'])
 def test_native_build_run_spaces_and_output_protection(tmp_path, profile):
     assert shutil.which('zig'), 'Zig required for CLI native qualification'

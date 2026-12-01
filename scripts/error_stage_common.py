@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -176,119 +177,215 @@ def build_stage_sources(tmp_dir: Path) -> dict[str, Path]:
     }
 
 
+def _run_error_check(
+    *,
+    scenario: str,
+    mode: str,
+    output_format: str,
+    args: list[str],
+    expected_exit: int,
+    expected_category: Optional[str],
+    must_contain: Optional[list[str]],
+    must_not_have_output_artifact: bool = False,
+    extra_check: Optional[Callable[[subprocess.CompletedProcess[str]], Optional[str]]] = None,
+) -> AuditResult:
+    proc = run_cli(args)
+    passed, detail = verify_error_common(
+        proc,
+        expected_exit=expected_exit,
+        output_format=output_format,
+        expected_category=expected_category,
+        must_contain=must_contain,
+        must_not_have_output_artifact=must_not_have_output_artifact,
+    )
+    if passed and extra_check is not None:
+        err = extra_check(proc)
+        if err is not None:
+            passed = False
+            detail = err
+    return AuditResult(scenario, mode, output_format, passed, detail)
+
+
+def _run_success_check(
+    *,
+    scenario: str,
+    mode: str,
+    output_format: str,
+    args: list[str],
+) -> AuditResult:
+    proc = run_cli(args)
+    passed, detail = verify_success_common(proc, output_format=output_format)
+    return AuditResult(scenario, mode, output_format, passed, detail)
+
+
+def _run_usage_check(ok_source: Path, out_path: Path) -> AuditResult:
+    usage_proc = run_cli(["--mode", "tokens", "--output", str(out_path), str(ok_source)])
+    passed = usage_proc.returncode == 2 and "--output is only valid" in usage_proc.stderr
+    detail = "" if passed else "usage contract failed for --output with non-compile mode"
+    return AuditResult("usage_error", "n/a", "human", passed, detail)
+
+
+def _codegen_single_line_err(proc: subprocess.CompletedProcess[str]) -> Optional[str]:
+    combined = (proc.stdout + proc.stderr).lower()
+    if combined.count("unknown backend") != 1:
+        return "expected single codegen error line in human output"
+    return None
+
+
+def _build_audit_tasks(
+    *,
+    sources: dict[str, Path],
+    tmp_dir: Path,
+    selected_modes: list[str],
+    selected_formats: list[str],
+) -> list[Callable[[], AuditResult]]:
+    tasks: list[Callable[[], AuditResult]] = []
+
+    for output_format in selected_formats:
+        fmt_args = ["--format", "json"] if output_format == "json" else []
+        is_json = output_format == "json"
+
+        for mode in selected_modes:
+            tasks.append(
+                lambda m=mode, fmt=output_format, fa=fmt_args, ij=is_json: _run_error_check(
+                    scenario="tokenize_error",
+                    mode=m,
+                    output_format=fmt,
+                    args=["--mode", m, *fa, str(sources["tokenize"])],
+                    expected_exit=4,
+                    expected_category="tokenize" if ij else None,
+                    must_contain=["string is not closed", "hint"] if not ij else None,
+                    must_not_have_output_artifact=(m == "compile" and ij),
+                )
+            )
+
+        for mode in selected_modes:
+            if mode not in PARSE_MODES:
+                continue
+            tasks.append(
+                lambda m=mode, fmt=output_format, fa=fmt_args, ij=is_json: _run_error_check(
+                    scenario="parse_error",
+                    mode=m,
+                    output_format=fmt,
+                    args=["--mode", m, *fa, str(sources["parse"])],
+                    expected_exit=5,
+                    expected_category="parse" if ij else None,
+                    must_contain=["expected expression"] if not ij else None,
+                    must_not_have_output_artifact=(m == "compile" and ij),
+                )
+            )
+
+        if "tokens" in selected_modes:
+            tasks.append(
+                lambda fmt=output_format, fa=fmt_args: _run_success_check(
+                    scenario="tokens_mode_skips_parse",
+                    mode="tokens",
+                    output_format=fmt,
+                    args=["--mode", "tokens", *fa, str(sources["parse"])],
+                )
+            )
+
+        for mode in selected_modes:
+            if mode not in SEMANTIC_MODES:
+                continue
+            tasks.append(
+                lambda m=mode, fmt=output_format, fa=fmt_args, ij=is_json: _run_error_check(
+                    scenario="semantic_error",
+                    mode=m,
+                    output_format=fmt,
+                    args=["--mode", m, *fa, str(sources["semantic"])],
+                    expected_exit=6,
+                    expected_category="semantic" if ij else None,
+                    must_contain=["type mismatch", "hint"] if not ij else None,
+                    must_not_have_output_artifact=(m == "compile" and ij),
+                )
+            )
+
+        for mode in selected_modes:
+            if mode not in SEMANTIC_MODES:
+                continue
+            tasks.append(
+                lambda m=mode, fmt=output_format, fa=fmt_args, ij=is_json: _run_error_check(
+                    scenario="deferred_semantic_error",
+                    mode=m,
+                    output_format=fmt,
+                    args=["--mode", m, *fa, str(sources["deferred_semantic"])],
+                    expected_exit=6,
+                    expected_category="semantic" if ij else None,
+                    must_contain=["reference"] if not ij else None,
+                    must_not_have_output_artifact=(m == "compile" and ij),
+                )
+            )
+
+        if "ast" in selected_modes:
+            tasks.append(
+                lambda fmt=output_format, fa=fmt_args: _run_success_check(
+                    scenario="ast_mode_skips_semantic",
+                    mode="ast",
+                    output_format=fmt,
+                    args=["--mode", "ast", *fa, str(sources["semantic"])],
+                )
+            )
+
+        for mode in selected_modes:
+            if mode not in CODEGEN_MODES:
+                continue
+            tasks.append(
+                lambda m=mode, fmt=output_format, fa=fmt_args, ij=is_json: _run_error_check(
+                    scenario="codegen_error",
+                    mode=m,
+                    output_format=fmt,
+                    args=["--mode", m, "--backend", "nope", *fa, str(sources["ok"])],
+                    expected_exit=7,
+                    expected_category="codegen" if ij else None,
+                    must_contain=["unknown backend"] if not ij else None,
+                    must_not_have_output_artifact=(m == "compile" and ij),
+                    extra_check=_codegen_single_line_err if not ij else None,
+                )
+            )
+
+        missing = tmp_dir / "missing_file.a7"
+        for mode in selected_modes:
+            tasks.append(
+                lambda m=mode, fmt=output_format, fa=fmt_args, ij=is_json, mp=missing: _run_error_check(
+                    scenario="io_error",
+                    mode=m,
+                    output_format=fmt,
+                    args=["--mode", m, *fa, str(mp)],
+                    expected_exit=3,
+                    expected_category="io" if ij else None,
+                    must_contain=["input file not found"] if not ij else None,
+                )
+            )
+
+    tasks.append(lambda: _run_usage_check(sources["ok"], tmp_dir / "out.zig"))
+    return tasks
+
+
 def run_audit_with_sources(
     *,
     sources: dict[str, Path],
     tmp_dir: Path,
     selected_modes: list[str],
     selected_formats: list[str],
+    jobs: int | None = None,
 ) -> list[AuditResult]:
-    results: list[AuditResult] = []
+    tasks = _build_audit_tasks(
+        sources=sources,
+        tmp_dir=tmp_dir,
+        selected_modes=selected_modes,
+        selected_formats=selected_formats,
+    )
+    if jobs is None or jobs <= 0:
+        worker_count = max(1, min(8, os.cpu_count() or 1))
+    else:
+        worker_count = min(8, jobs)
 
-    for output_format in selected_formats:
-        fmt_args = ["--format", "json"] if output_format == "json" else []
+    if worker_count == 1:
+        return [task() for task in tasks]
 
-        for mode in selected_modes:
-            proc = run_cli(["--mode", mode, *fmt_args, str(sources["tokenize"])])
-            passed, detail = verify_error_common(
-                proc,
-                expected_exit=4,
-                output_format=output_format,
-                expected_category="tokenize" if output_format == "json" else None,
-                must_contain=["string is not closed", "hint"] if output_format == "human" else None,
-                must_not_have_output_artifact=(mode == "compile" and output_format == "json"),
-            )
-            results.append(AuditResult("tokenize_error", mode, output_format, passed, detail))
-
-        for mode in selected_modes:
-            if mode not in PARSE_MODES:
-                continue
-            proc = run_cli(["--mode", mode, *fmt_args, str(sources["parse"])])
-            passed, detail = verify_error_common(
-                proc,
-                expected_exit=5,
-                output_format=output_format,
-                expected_category="parse" if output_format == "json" else None,
-                must_contain=["expected expression"] if output_format == "human" else None,
-                must_not_have_output_artifact=(mode == "compile" and output_format == "json"),
-            )
-            results.append(AuditResult("parse_error", mode, output_format, passed, detail))
-
-        if "tokens" in selected_modes:
-            proc = run_cli(["--mode", "tokens", *fmt_args, str(sources["parse"])])
-            passed, detail = verify_success_common(proc, output_format=output_format)
-            results.append(AuditResult("tokens_mode_skips_parse", "tokens", output_format, passed, detail))
-
-        for mode in selected_modes:
-            if mode not in SEMANTIC_MODES:
-                continue
-            proc = run_cli(["--mode", mode, *fmt_args, str(sources["semantic"])])
-            passed, detail = verify_error_common(
-                proc,
-                expected_exit=6,
-                output_format=output_format,
-                expected_category="semantic" if output_format == "json" else None,
-                must_contain=["type mismatch", "hint"] if output_format == "human" else None,
-                must_not_have_output_artifact=(mode == "compile" and output_format == "json"),
-            )
-            results.append(AuditResult("semantic_error", mode, output_format, passed, detail))
-
-        for mode in selected_modes:
-            if mode not in SEMANTIC_MODES:
-                continue
-            proc = run_cli(["--mode", mode, *fmt_args, str(sources["deferred_semantic"])])
-            passed, detail = verify_error_common(
-                proc,
-                expected_exit=6,
-                output_format=output_format,
-                expected_category="semantic" if output_format == "json" else None,
-                must_contain=["reference"] if output_format == "human" else None,
-                must_not_have_output_artifact=(mode == "compile" and output_format == "json"),
-            )
-            results.append(AuditResult("deferred_semantic_error", mode, output_format, passed, detail))
-
-        if "ast" in selected_modes:
-            proc = run_cli(["--mode", "ast", *fmt_args, str(sources["semantic"])])
-            passed, detail = verify_success_common(proc, output_format=output_format)
-            results.append(AuditResult("ast_mode_skips_semantic", "ast", output_format, passed, detail))
-
-        for mode in selected_modes:
-            if mode not in CODEGEN_MODES:
-                continue
-            proc = run_cli(["--mode", mode, "--backend", "nope", *fmt_args, str(sources["ok"])])
-            passed, detail = verify_error_common(
-                proc,
-                expected_exit=7,
-                output_format=output_format,
-                expected_category="codegen" if output_format == "json" else None,
-                must_contain=["unknown backend"] if output_format == "human" else None,
-                must_not_have_output_artifact=(mode == "compile" and output_format == "json"),
-            )
-            if passed and output_format == "human":
-                combined = (proc.stdout + proc.stderr).lower()
-                if combined.count("unknown backend") != 1:
-                    passed = False
-                    detail = "expected single codegen error line in human output"
-            results.append(AuditResult("codegen_error", mode, output_format, passed, detail))
-
-        missing = tmp_dir / "missing_file.a7"
-        for mode in selected_modes:
-            proc = run_cli(["--mode", mode, *fmt_args, str(missing)])
-            passed, detail = verify_error_common(
-                proc,
-                expected_exit=3,
-                output_format=output_format,
-                expected_category="io" if output_format == "json" else None,
-                must_contain=["input file not found"] if output_format == "human" else None,
-            )
-            results.append(AuditResult("io_error", mode, output_format, passed, detail))
-
-    usage_proc = run_cli(["--mode", "tokens", "--output", str(tmp_dir / "out.zig"), str(sources["ok"])])
-    passed = usage_proc.returncode == 2 and "--output is only valid" in usage_proc.stderr
-    detail = "" if passed else "usage contract failed for --output with non-compile mode"
-    results.append(AuditResult("usage_error", "n/a", "human", passed, detail))
-
-    return results
+    with ThreadPoolExecutor(max_workers=worker_count) as pool:
+        return list(pool.map(lambda fn: fn(), tasks))
 
 
 def audit_payload(results: list[AuditResult]) -> dict[str, object]:

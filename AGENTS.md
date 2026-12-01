@@ -60,7 +60,13 @@ recursion is a separate, banned construct (see "A7 Source Rules" below).
   `uv run python scripts/verify_examples_e2e.py`
 - Error-stage matrix:
   `uv run python scripts/verify_error_stages.py --mode-set all --format both`
+- Zig-free source compile check (examples, benches, and `geometry` module):
+  `uv run python scripts/verify_sources_check.py`
+- Mutation target validation:
+  `uv run python scripts/mutation_harness.py --validate`
 - Compiler/package gate: `./run_all_tests.sh`
+- Local Zig-free and fast gate loops: `./run_all_tests.sh --no-zig` and
+  `./run_all_tests.sh --fast`
 - Gate pytest workers: `A7_PYTEST_WORKERS=4 ./run_all_tests.sh` uses four
   workers. The default is eight; accepted values are integers 1 through 8.
   Keep eight logical CPUs available for other sessions by restricting gate

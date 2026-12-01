@@ -22,6 +22,9 @@ env:
 jobs:
   build-release:
     runs-on: ubuntu-latest
+    env:
+      A7_ZIG_CACHE_DIR: ${{ runner.temp }}/zig-cache
+      A7_TEST_ZIG_CACHE: ${{ runner.temp }}/zig-cache
     permissions:
       contents: read
       id-token: write

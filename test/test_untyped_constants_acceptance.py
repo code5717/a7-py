@@ -19,7 +19,7 @@ import pytest
 # under a bare `pytest` run the whole file failed to collect.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_constant_folding_exact import (  # noqa: E402
-    ROOT, emit, expect_everywhere, run_all_profiles, zig,
+    ROOT, emit, expect_everywhere, run_all_profiles,
 )
 
 HEADER = 'io :: import "std/io"\n'

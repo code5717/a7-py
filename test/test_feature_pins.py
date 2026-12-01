@@ -50,20 +50,6 @@ def test_bench_corpus_shape_is_pinned():
     assert sorted(p.stem for p in BENCH_DIR.glob("*.a7")) == sorted(BENCHES)
 
 
-@pytest.fixture(scope="module")
-def zig():
-    executable = os.environ.get("A7_TEST_ZIG") or shutil.which("zig")
-    assert executable, "Zig 0.17.1 required: set A7_TEST_ZIG or PATH"
-    version = subprocess.run([executable, "version"], capture_output=True, text=True)
-    assert version.returncode == 0 and version.stdout.strip() == "0.17.1", version
-    return executable
-
-
-@pytest.fixture(scope="module")
-def zig_cache():
-    return shared_zig_cache()
-
-
 def compile_bench(tmp_path, name):
     source = BENCH_DIR / f"{name}.a7"
     assert source.exists(), source

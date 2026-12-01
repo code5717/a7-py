@@ -73,7 +73,7 @@ def test_ellipsis_has_its_own_located_diagnostic(tmp_path):
 
 
 @pytest.mark.zig
-def test_multiline_array_preserves_elements_through_native_execution(tmp_path):
+def test_multiline_array_preserves_elements_through_native_execution(tmp_path, zig, zig_cache):
     code, payload, output = compile_source(tmp_path, '''io :: import "std/io"
 main :: fn() {
     values := [
@@ -85,10 +85,21 @@ main :: fn() {
 }
 ''')
     assert code == 0, payload.get("error")
-    zig = shutil.which("zig")
-    assert zig is not None, "Native verification requires Zig"
     binary = tmp_path / "array"
-    built = subprocess.run([zig, "build-exe", str(output), f"-femit-bin={binary}"], capture_output=True, text=True)
+    built = subprocess.run(
+        [
+            zig,
+            "build-exe",
+            str(output),
+            "--cache-dir",
+            str(zig_cache / "local"),
+            "--global-cache-dir",
+            str(zig_cache / "global"),
+            f"-femit-bin={binary}",
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert built.returncode == 0, built.stderr
     run = subprocess.run([str(binary)], capture_output=True, text=True)
     assert (run.returncode, run.stdout, run.stderr) == (0, "10 20 30\n", "")

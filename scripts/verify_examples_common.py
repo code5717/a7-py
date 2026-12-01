@@ -4,14 +4,22 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import difflib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, Optional
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from zig_toolchain import default_jobs, open_zig_cache, validate_jobs  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +37,8 @@ class BackendConfig:
     compile_args: Callable[[Path, Path], list[str]]
     validation_args: Callable[[Path, Path, Path], list[str]]
     build_args: Callable[[Path, Path, Path], list[str]]
+    preflight: Optional[Callable[[], tuple[bool, str]]] = None
+    build_args_with_cache: Optional[Callable[[Path, Path, Path, Path], list[str]]] = None
 
 
 @dataclass
@@ -89,6 +99,7 @@ def verify_example(
     timeout: float,
     update_golden: bool,
     backend: BackendConfig,
+    cache_dir: Optional[Path] = None,
 ) -> ExampleResult:
     result = ExampleResult(name=example.stem)
 
@@ -111,10 +122,13 @@ def verify_example(
         return result
     setattr(result, backend.validation_field, True)
 
-    build_proc = run_cmd(
-        backend.build_args(generated_out, intermediate_out, bin_out),
-        cwd=ROOT,
-    )
+    if backend.build_args_with_cache is not None and cache_dir is not None:
+        build_cmd = backend.build_args_with_cache(
+            generated_out, intermediate_out, bin_out, cache_dir
+        )
+    else:
+        build_cmd = backend.build_args(generated_out, intermediate_out, bin_out)
+    build_proc = run_cmd(build_cmd, cwd=ROOT)
     if build_proc.returncode != 0:
         result.error = f"{backend.name} build failed:\n{first_error_text(build_proc)}"
         return result
@@ -240,8 +254,25 @@ def main_for_backend(backend: BackendConfig) -> int:
         default="",
         help="Optional path to write a JSON report",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=default_jobs(),
+        help="Parallel verification workers (1..8)",
+    )
 
     args = parser.parse_args()
+    try:
+        jobs = validate_jobs(args.jobs)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    if backend.preflight is not None:
+        preflight_ok, preflight_err = backend.preflight()
+        if not preflight_ok:
+            print(preflight_err, file=sys.stderr)
+            return 2
 
     examples_dir = Path(args.examples_dir).resolve()
     fixtures_dir = Path(args.fixtures_dir).resolve()
@@ -251,19 +282,46 @@ def main_for_backend(backend: BackendConfig) -> int:
         print(f"No examples found in {examples_dir}", file=sys.stderr)
         return 2
 
-    with tempfile.TemporaryDirectory(prefix=backend.temp_prefix) as tmp:
-        build_dir = Path(tmp)
-        results = [
-            verify_example(
-                example=example,
-                fixtures_dir=fixtures_dir,
-                build_dir=build_dir,
-                timeout=args.timeout,
-                update_golden=args.update_golden,
-                backend=backend,
-            )
-            for example in examples
-        ]
+    cache_dir: Optional[Path] = None
+    managed_cache = False
+    if backend.build_args_with_cache is not None:
+        cache_dir, managed_cache = open_zig_cache()
+
+    try:
+        with tempfile.TemporaryDirectory(prefix=backend.temp_prefix) as tmp:
+            build_dir = Path(tmp)
+            if jobs == 1:
+                results = [
+                    verify_example(
+                        example=example,
+                        fixtures_dir=fixtures_dir,
+                        build_dir=build_dir,
+                        timeout=args.timeout,
+                        update_golden=args.update_golden,
+                        backend=backend,
+                        cache_dir=cache_dir,
+                    )
+                    for example in examples
+                ]
+            else:
+                with ThreadPoolExecutor(max_workers=jobs) as pool:
+                    results = list(
+                        pool.map(
+                            lambda ex: verify_example(
+                                example=ex,
+                                fixtures_dir=fixtures_dir,
+                                build_dir=build_dir,
+                                timeout=args.timeout,
+                                update_golden=args.update_golden,
+                                backend=backend,
+                                cache_dir=cache_dir,
+                            ),
+                            examples,
+                        )
+                    )
+    finally:
+        if managed_cache and cache_dir is not None:
+            shutil.rmtree(cache_dir, ignore_errors=True)
 
     passed, total = summarize(results, backend)
 

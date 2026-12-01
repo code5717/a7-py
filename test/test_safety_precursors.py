@@ -20,7 +20,6 @@ import sys
 import pytest
 
 from a7.compile import ExitCode
-from conftest import shared_zig_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,20 +27,6 @@ DIVISOR_MESSAGE = "Divisor not proven non-zero"
 INDEX_MESSAGE = "Index not proven in bounds"
 SLICE_MESSAGE = "Slice bounds not proven"
 NIL_MESSAGE = "Reference not proven non-nil"
-
-
-@pytest.fixture(scope="module")
-def zig():
-    executable = os.environ.get("A7_TEST_ZIG") or shutil.which("zig")
-    assert executable, "Zig 0.17.1 required: set A7_TEST_ZIG or PATH"
-    version = subprocess.run([executable, "version"], capture_output=True, text=True)
-    assert version.returncode == 0 and version.stdout.strip() == "0.17.1", version
-    return executable
-
-
-@pytest.fixture(scope="module")
-def zig_cache():
-    return shared_zig_cache()
 
 
 def run_cli(tmp_path, source, name="main"):

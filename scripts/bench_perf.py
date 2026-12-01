@@ -38,6 +38,14 @@ import sys
 import time
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from zig_toolchain import open_zig_cache, require_zig, resolve_zig_binary, zig_cache_args  # noqa: E402
+
+_ACTIVE_CACHE_DIR: Path | None = None
+
 ROOT = Path(__file__).resolve().parent.parent
 BENCH_DIR = ROOT / "bench"
 BUILD_DIR = ROOT / "build" / "bench"
@@ -92,10 +100,13 @@ def pin_path():
 
 
 def zig_version():
-    result = run_cmd(["zig", "version"])
+    binary, _err = require_zig()
+    if binary is None:
+        return ""
+    result = run_cmd([binary, "version"])
     if result.returncode != 0:
-        return "unknown"
-    return result.stdout.strip() or "unknown"
+        return ""
+    return result.stdout.strip() or ""
 
 
 def emit_zig(name):
@@ -103,7 +114,7 @@ def emit_zig(name):
     generated = BUILD_DIR / f"{name}.zig"
     result = run_cmd(
         [
-            "uv", "run", "python", "main.py", str(source),
+            sys.executable, str(ROOT / "main.py"), str(source),
             "-o", str(generated), "--build-profile", "fast",
         ]
     )
@@ -117,12 +128,15 @@ def emit_zig(name):
 def build_binary(name):
     generated = BUILD_DIR / f"{name}.zig"
     binary = BUILD_DIR / f"{name}_fast"
+    zig_bin = resolve_zig_binary() or "zig"
+    cache_flags = zig_cache_args(_ACTIVE_CACHE_DIR) if _ACTIVE_CACHE_DIR is not None else []
     result = run_cmd(
         [
-            "zig",
+            zig_bin,
             "build-exe",
             str(generated),
             "-OReleaseFast",
+            *cache_flags,
             f"-femit-bin={binary}",
         ]
     )
@@ -255,8 +269,14 @@ def main():
             print(f"perf: --gate requires a complete usable host pin at {pin_path().relative_to(ROOT)}; "
                   f"missing or invalid timing/hash baseline for: {', '.join(unusable)}", file=sys.stderr)
             return 1
-    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+
     zig = zig_version()
+    if not zig:
+        _, zig_err = require_zig()
+        print(zig_err or "zig 0.17.1 is required", file=sys.stderr)
+        return 2
+
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
     print(
         f"perf: {len(BENCHES)} benches, runs={args.runs}, zig={zig}, host={host_name()}, cpu={args.taskset or 'unpinned'}"
@@ -265,38 +285,46 @@ def main():
         print(f"perf: no usable pin at {pin_path().relative_to(ROOT)}; reporting times only")
     print("")
 
+    global _ACTIVE_CACHE_DIR
     results = {}
     failures = []
-    for name in BENCHES:
-        ok, err = emit_zig(name)
-        if not ok:
-            print(f"FAIL {name}: {err}")
-            failures.append(name)
-            continue
-        ok, err = build_binary(name)
-        if not ok:
-            print(f"FAIL {name}: {err}")
-            failures.append(name)
-            continue
-        median, digest, err, cv = time_binary(name, args.runs, args.taskset)
-        if median is None:
-            print(f"FAIL {name}: {err}")
-            failures.append(name)
-            continue
-        if cv > 0.10:
-            print(f"perf: {name}: high run variation (CV {cv:.2f}); measurement is not qualified")
-            if args.pin or args.gate:
+    cache_dir, managed_cache = open_zig_cache()
+    _ACTIVE_CACHE_DIR = cache_dir
+    try:
+        for name in BENCHES:
+            ok, err = emit_zig(name)
+            if not ok:
+                print(f"FAIL {name}: {err}")
                 failures.append(name)
                 continue
-        if pin is not None and name in pin:
-            pinned = pin[name].get("output_sha256")
-            if pinned is not None and pinned != digest:
-                print(f"FAIL {name}: output hash differs from pin")
+            ok, err = build_binary(name)
+            if not ok:
+                print(f"FAIL {name}: {err}")
                 failures.append(name)
                 continue
-        # The pin key stays "release": the pins were measured with ReleaseFast
-        # under that name, and the same binaries are now the `fast` profile.
-        results[name] = {"release": median, "output_sha256": digest, "cv": cv}
+            median, digest, err, cv = time_binary(name, args.runs, args.taskset)
+            if median is None:
+                print(f"FAIL {name}: {err}")
+                failures.append(name)
+                continue
+            if cv > 0.10:
+                print(f"perf: {name}: high run variation (CV {cv:.2f}); measurement is not qualified")
+                if args.pin or args.gate:
+                    failures.append(name)
+                    continue
+            if pin is not None and name in pin:
+                pinned = pin[name].get("output_sha256")
+                if pinned is not None and pinned != digest:
+                    print(f"FAIL {name}: output hash differs from pin")
+                    failures.append(name)
+                    continue
+            # The pin key stays "release": the pins were measured with ReleaseFast
+            # under that name, and the same binaries are now the `fast` profile.
+            results[name] = {"release": median, "output_sha256": digest, "cv": cv}
+    finally:
+        _ACTIVE_CACHE_DIR = None
+        if managed_cache:
+            shutil.rmtree(cache_dir, ignore_errors=True)
 
     if args.pin and not failures:
         PINS_DIR.mkdir(parents=True, exist_ok=True)

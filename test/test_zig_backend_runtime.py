@@ -16,56 +16,10 @@ import subprocess
 import sys
 
 import pytest
-from conftest import shared_zig_cache
+from conftest import build, compile_with_cli, run_piped
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ("Debug", "ReleaseFast")
-
-
-@pytest.fixture(scope="module")
-def zig():
-    executable = os.environ.get("A7_TEST_ZIG") or shutil.which("zig")
-    assert executable, "Zig 0.17.1 required: set A7_TEST_ZIG or PATH"
-    version = subprocess.run([executable, "version"], capture_output=True, text=True)
-    assert version.returncode == 0 and version.stdout.strip() == "0.17.1", version
-    return executable
-
-
-@pytest.fixture(scope="module")
-def zig_cache():
-    return shared_zig_cache()
-
-
-def compile_with_cli(tmp_path, source):
-    src = tmp_path / "main.a7"
-    out = tmp_path / "main.zig"
-    src.write_text(source, encoding="utf-8")
-    env = dict(os.environ, PYTHONPATH=str(ROOT))
-    process = subprocess.run(
-        [sys.executable, str(ROOT / "main.py"), str(src), "--output", str(out)],
-        cwd=ROOT, capture_output=True, text=True, env=env,
-    )
-    assert process.returncode == 0, process.stdout + process.stderr
-    return out
-
-
-def build(zig, zig_cache, tmp_path, output, profile):
-    binary = tmp_path / ("program-" + profile)
-    process = subprocess.run(
-        [zig, "build-exe", str(output), "-O", profile,
-         "--cache-dir", str(zig_cache / "local"),
-         "--global-cache-dir", str(zig_cache / "global"),
-         "-femit-bin=" + str(binary)],
-        capture_output=True, text=True,
-    )
-    assert process.returncode == 0, process.stdout + process.stderr
-    return binary
-
-
-def run_piped(binary):
-    process = subprocess.run([str(binary)], capture_output=True, text=True)
-    assert process.returncode == 0, process.stdout + process.stderr
-    return process.stdout, process.stderr
 
 
 IF_EXPR_OPERAND_CASES = {

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -17,7 +18,11 @@ from error_stage_common import (
 )
 
 
-def run_audit(selected_modes: list[str], selected_formats: list[str]) -> list[AuditResult]:
+def run_audit(
+    selected_modes: list[str],
+    selected_formats: list[str],
+    jobs: int | None = None,
+) -> list[AuditResult]:
     with tempfile.TemporaryDirectory(prefix="a7-stage-audit-") as tmp:
         tmp_dir = Path(tmp)
         sources = build_stage_sources(tmp_dir)
@@ -26,6 +31,7 @@ def run_audit(selected_modes: list[str], selected_formats: list[str]) -> list[Au
             tmp_dir=tmp_dir,
             selected_modes=selected_modes,
             selected_formats=selected_formats,
+            jobs=jobs,
         )
 
 
@@ -61,12 +67,25 @@ def main() -> int:
         default="",
         help="Optional path to write JSON report",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=0,
+        help="Parallel CLI workers (0 = auto up to 8, max 8)",
+    )
     args = parser.parse_args()
+    if args.jobs < 0 or args.jobs > 8:
+        print(f"--jobs must be between 0 and 8, got {args.jobs}", file=sys.stderr)
+        return 2
 
     selected_formats = ["human", "json"] if args.format == "both" else [args.format]
     selected_modes = ALL_MODES if args.mode_set == "all" else ["compile"]
 
-    results = run_audit(selected_modes=selected_modes, selected_formats=selected_formats)
+    results = run_audit(
+        selected_modes=selected_modes,
+        selected_formats=selected_formats,
+        jobs=args.jobs or None,
+    )
     print_summary(results)
 
     if args.json_report:

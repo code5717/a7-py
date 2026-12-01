@@ -23,6 +23,7 @@ from a7.formatters import JSONFormatter
 from conftest import low_recursion_limit
 
 
+@pytest.mark.slow
 def test_deep_projected_deferred_writes_preserve_counter_proof(tmp_path):
     depth = 200
     source = (

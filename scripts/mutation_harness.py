@@ -48,22 +48,25 @@ class Mutant:
     replacement: str
     defect: str
     caught_by: str
+    is_control: bool = False
 
     def apply(self) -> None:
         path = ROOT / self.file
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         if self.original not in text:
             raise SystemExit(
                 f"mutant {self.name!r} is stale: {self.file} no longer contains\n"
                 f"  {self.original!r}\n"
                 "Update the mutant in scripts/mutation_harness.py to match the tree."
             )
-        path.write_text(text.replace(self.original, self.replacement, 1))
+        path.write_text(text.replace(self.original, self.replacement, 1), encoding="utf-8")
 
     def revert(self) -> None:
-        (ROOT / self.file).write_text((ROOT / self.file).read_text().replace(
-            self.replacement, self.original, 1
-        ))
+        path = ROOT / self.file
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(self.replacement, self.original, 1),
+            encoding="utf-8",
+        )
 
 
 MUTANTS: list[Mutant] = [
@@ -91,15 +94,46 @@ MUTANTS: list[Mutant] = [
     ),
     Mutant(
         name="exact-div-always-truncates",
-        file="a7/const_eval.py",
-        original="        result = truncating_divmod(left, right)[0]",
-        replacement="        result = left // right  # MUTANT: floor, not truncate toward zero",
+        file="a7/exact_constants.py",
+        original=(
+            "                truncated=_integer('div',abs(a),abs(c),budget)\n"
+            "                if (a<0)!=(c<0):truncated=-truncated"
+        ),
+        replacement="                truncated=a//c  # MUTANT: floor, not truncate toward zero",
         defect=(
             "the exact-constant folder floors an integer division instead of "
-            "truncating toward zero, so -7 / 2 becomes -4. It is the same shape as the "
-            "truncation audit, and it survived because no test pins the emitted value."
+            "truncating toward zero, so -7 / 2 becomes -4."
         ),
-        caught_by="any test that compiles an integer division in a float context",
+        caught_by="tests that fold negative integer division in constant or float contexts",
+    ),
+    Mutant(
+        name="divisor-proof-always-passes",
+        file="a7/passes/safety.py",
+        original="        if fact.nonzero or (fact.interval and fact.interval.is_nonzero()):",
+        replacement="        if True:  # MUTANT: skip nonzero divisor proof",
+        defect=(
+            "_prove_nonzero_divisor approves every division and modulo divisor without checking "
+            "nonzero or interval facts."
+        ),
+        caught_by="safety pass and audit tests rejecting unguarded division by zero",
+    ),
+    Mutant(
+        name="bare-return-nonvoid-ignored",
+        file="a7/passes/type_checker.py",
+        original=(
+            "        if node.value is None:\n"
+            "            if expected is not None:\n"
+            "                self.add_type_error(\n"
+            "                    TypeErrorType.RETURN_TYPE_MISMATCH,"
+        ),
+        replacement=(
+            "        if node.value is None:\n"
+            "            if False:  # MUTANT: ignore bare ret in non-void function\n"
+            "                self.add_type_error(\n"
+            "                    TypeErrorType.RETURN_TYPE_MISMATCH,"
+        ),
+        defect="visit_return_stmt silently accepts bare `ret` inside non-void functions.",
+        caught_by="type checker and semantic tests checking return type mismatches",
     ),
     Mutant(
         name="safety-never-invalidates",
@@ -114,30 +148,58 @@ MUTANTS: list[Mutant] = [
             "in the harness."
         ),
         caught_by="nothing; this is the control",
+        is_control=True,
     ),
 ]
 
 
-def run_suite() -> tuple[bool, str]:
-    """Run the full suite once. Returns (failed, tail of output).
+def validate_mutants(mutants: list[Mutant] | None = None) -> list[str]:
+    """Read-only check that every mutant file exists and target matches uniquely once."""
+    errors: list[str] = []
+    for mutant in mutants if mutants is not None else MUTANTS:
+        path = ROOT / mutant.file
+        if not path.is_file():
+            errors.append(f"{mutant.name}: missing target file {mutant.file}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        hits = text.count(mutant.original)
+        if hits == 0:
+            errors.append(f"{mutant.name}: stale target in {mutant.file} (0 matches)")
+        elif hits > 1:
+            errors.append(f"{mutant.name}: ambiguous target in {mutant.file} ({hits} matches)")
+    return errors
 
-    The environment is inherited rather than replaced, because the suite shells
-    out to `uv` and to a real Zig toolchain. `FORCE_COLOR` is cleared so the
-    diagnostic assertions in test_tokenizer_errors.py behave the same way they
-    do under the gate.
+
+def run_suite(*, workers: int = 4, no_zig: bool = False) -> tuple[bool, str]:
+    """Run pytest once with bounded parallelism. Returns `(failed, tail of output)`.
+
+    `FORCE_COLOR` is cleared so the diagnostic assertions in
+    `test_tokenizer_errors.py` behave the same way they do under the gate.
     """
     env = dict(os.environ)
     env.pop("FORCE_COLOR", None)
-    process = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:randomly", "--tb=line"],
-        cwd=ROOT, capture_output=True, text=True, env=env,
-    )
+    cmd = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "-x",
+        "-n",
+        str(workers),
+        "-p",
+        "no:randomly",
+        "--tb=line",
+    ]
+    if no_zig:
+        cmd.extend(["-m", "not zig and not slow"])
+    process = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=env)
     return process.returncode != 0, (process.stdout + process.stderr)[-4000:]
 
 
 def describe(mutant: Mutant) -> str:
+    role = " (control)" if mutant.is_control else ""
     return (
-        f"{mutant.name}\n"
+        f"{mutant.name}{role}\n"
         f"  file      {mutant.file}\n"
         f"  defect    {mutant.defect}\n"
         f"  caught by {mutant.caught_by}\n"
@@ -149,14 +211,19 @@ def list_mutants() -> int:
     for mutant in MUTANTS:
         print(describe(mutant))
     print(
-        "Run with --check to apply each one and confirm the suite notices.\n"
+        "Run with --check to apply each one and confirm the suite notices, or --validate\n"
+        "to verify every target snippet still matches the working tree.\n"
         "The control mutant (safety-never-invalidates) changes no behaviour and\n"
         "is expected to survive; a suite that reports it as caught is misreporting."
     )
     return 0
 
 
-def check_mutants(allow_dirty: bool) -> int:
+def check_mutants(allow_dirty: bool, *, workers: int = 4, no_zig: bool = False) -> int:
+    if workers < 1 or workers > 8:
+        print(f"--workers must be between 1 and 8, got {workers}", file=sys.stderr)
+        return 2
+
     if not allow_dirty:
         git = shutil.which("git")
         if git is None:
@@ -173,17 +240,30 @@ def check_mutants(allow_dirty: bool) -> int:
             print("Commit or stash first, or pass --allow-dirty.")
             return 2
 
+    target_errors = validate_mutants()
+    if target_errors:
+        for err in target_errors:
+            print(err, file=sys.stderr)
+        return 2
+
     survivors: list[str] = []
+    unexpected_control: list[str] = []
     for mutant in MUTANTS:
         print(f"--- {mutant.name}")
         backup = ROOT / mutant.file
         shutil.copy2(backup, backup.with_suffix(backup.suffix + ".mutantbak"))
         try:
             mutant.apply()
-            failed, _tail = run_suite()
+            failed, _tail = run_suite(workers=workers, no_zig=no_zig)
         finally:
             shutil.move(str(backup.with_suffix(backup.suffix + ".mutantbak")), str(backup))
-        if failed:
+        if mutant.is_control:
+            if not failed:
+                print("    SURVIVED (expected control)")
+            else:
+                print("    CAUGHT (unexpected control failure)")
+                unexpected_control.append(mutant.name)
+        elif failed:
             print("    CAUGHT - the suite failed with the mutant applied")
         else:
             print("    SURVIVED - the suite was still green")
@@ -194,17 +274,32 @@ def check_mutants(allow_dirty: bool) -> int:
         print("Survivors (the suite does not test this):")
         for name in survivors:
             print(f"  - {name}")
-    return 1 if survivors else 0
+    if unexpected_control:
+        print("Control failures (harness or test coupling defect):")
+        for name in unexpected_control:
+            print(f"  - {name}")
+    return 1 if (survivors or unexpected_control) else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="describe the mutants and exit")
+    parser.add_argument("--validate", action="store_true", help="verify targets without editing files")
     parser.add_argument("--check", action="store_true", help="apply each mutant and confirm detection")
     parser.add_argument("--allow-dirty", action="store_true", help="run --check with uncommitted changes")
+    parser.add_argument("--workers", type=int, default=4, help="pytest worker count (1..8)")
+    parser.add_argument("--no-zig", action="store_true", help="filter pytest with -m 'not zig and not slow'")
     args = parser.parse_args()
+    if args.validate:
+        errors = validate_mutants()
+        if errors:
+            for err in errors:
+                print(err, file=sys.stderr)
+            return 1
+        print(f"mutation-targets: {len(MUTANTS)}/{len(MUTANTS)} valid")
+        return 0
     if args.check:
-        return check_mutants(args.allow_dirty)
+        return check_mutants(args.allow_dirty, workers=args.workers, no_zig=args.no_zig)
     return list_mutants()
 
 
