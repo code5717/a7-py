@@ -388,15 +388,11 @@ main :: fn() {
         ret
     }
     p = 5
-    io.println("{}", p)
+    v: i32 = p
+    io.println("{}", v)
     del p
 }
 """,
-        defect=(
-            "no findings row: `p := new i32` then `p = 5` builds, but "
-            "`io.println(\"{}\", p)` prints the address (`i32@...`), not 5; "
-            "A7 has no way to read a scalar through a `ref`"
-        ),
     ),
 }
 

@@ -1,124 +1,125 @@
 # Website implementation and verification
 
-The rebuilt static site publishes 23 pages, including the tour, all-example index,
-and twelve language reference topics. Local site checks and the repository's full
-release gate pass. The work changes presentation and documentation, not A7 syntax
-or compiler behavior. Deployment was outside this task and did not run.
+The initial rebuild produced 23 pages, including the tour, example index, and
+twelve language reference topics. Local site checks and the full release gate
+passed at that snapshot.
+
+## Responsive layout and search, 2026-12-01
+
+The local preview passed `bun run check` with Bun 1.3.11, running 12 tests and
+checking 1,512 local resources and 185 search targets. Tracked exports matched
+the build.
+
+Chromium checks covered `1440 × 900`, `390 × 844`, and `320 × 740` viewports.
+On desktop, the quick-start heading and first command appeared above the fold;
+narrow viewports rendered the header and search dialog without horizontal
+overflow. Picking `Install` from a `zig version` search closed the dialog and
+focused the `Install` heading. Pressing Escape with text in the input closed
+search and returned focus to the Search button. These checks covered desktop
+keyboard and mobile viewport behavior, not physical devices or screen readers.
 
 ## Delivered files
 
-- [Site guide](../README.md) explains authoring, the typed registry, and explicit
-  export synchronization.
-- [Research decisions](research-decisions.md) record the approved design choices
-  and primary sources.
-- [Coverage matrix](coverage.md) and [feature records](../content/features.json)
-  map 117 specification headings, 48 keywords, 42 operator and punctuation
-  spellings, all registered stdlib operations, all 43 examples, and proposed APIs.
-  The 428 records have explicit support dispositions and evidence links.
-- [Public manifest](../public/docs/manifest.json) exposes page metadata, stable
-  sections, examples, sources, and feature qualifications. Its documentation
-  SHA-256 identifies content, not compiler correctness or a clean Git revision.
-- [Browser verification](browser-verification.md), [content verification](content-verification.md),
-  and [agent retrieval](agent-retrieval.md) retain the observations and limitations.
+- [Site guide](../README.md): authoring workflow, typed registry, and explicit export sync.
+- [Research decisions](research-decisions.md): approved layout, typography, and evidence rules.
+- [Coverage matrix](coverage.md) and [feature records](../content/features.json): 428 records with explicit dispositions and evidence links covering 117 specification headings, 48 keywords, 42 operator/punctuation spellings, all registered stdlib operations, all 43 examples from that snapshot, and proposed APIs.
+- [Public manifest](../public/docs/manifest.json): page metadata, sections, examples, sources, and feature records. Its SHA-256 digest identifies doc bytes, not compiler correctness.
+- [Browser verification](browser-verification.md), [content verification](content-verification.md), and [agent retrieval](agent-retrieval.md): recorded observations and test limits.
 
 ## Publishing architecture
 
-`scripts/content.ts` discovers nested Markdown and creates the registry used by
-HTML, navigation, search, sitemap, and agent exports. Markdown-it handles nested
-lists, tables, blockquotes, and fences with raw HTML disabled. HTML uses one H1
-per page. Heading collisions receive unique stable IDs. Known old anchors remain
-available; the old compiler exit-code anchor targets the new diagnostics section.
+`scripts/content.ts` discovers nested Markdown and builds the registry backing
+HTML pages, navigation, search, the sitemap, and agent exports. `markdown-it`
+renders nested lists, tables, blockquotes, and fences with raw HTML disabled.
+Each page renders one `<h1>`, resolves heading ID collisions deterministically,
+and preserves legacy anchors (such as mapping `exit-codes` to
+`diagnostics-and-exit-codes`).
 
-Each page links its Markdown twin and `llms.txt`. Raw topic links stay Markdown
-links. HTML converts those links to page routes. The full corpus resolves relative
-links from each source document and preserves fenced source, including nested
-fence examples. The preview returns real 404s and a JSON manifest content type.
-Compatibility redirects accept only the known historical page names.
+Each page links to its Markdown twin and `llms.txt`. Source links point to
+Markdown twins (`*.md`), which HTML rendering converts to page routes.
+`llms-full.txt` resolves relative links per document and keeps fenced code
+intact, including nested Markdown fences. The preview server returns real 404s,
+serves `manifest.json` with a JSON content type, and redirects only known
+legacy page names.
 
-`bun run sync:exports` updates tracked exports explicitly. Ordinary builds only
-write `dist/`. An [isolated negative control](evidence/export-checks.json) changed
-an export and observed exit 1 with the stale-file message. A before/after digest
-of every public file confirmed that an ordinary build changed none of them.
-The Pages workflow now checks types, source-derived coverage, publication tests,
-export freshness, and generated links before upload.
+`bun run sync:exports` writes tracked exports explicitly; ordinary builds write
+only to `dist/`. An [isolated negative control](evidence/export-checks.json)
+confirmed `bun run check:exports` exits 1 when an export is stale, and before/after
+hashes confirmed `bun run build` leaves public files untouched. The Pages
+workflow checks types, coverage, publication tests, export freshness, and links
+before deploying.
 
-## Verification results
+## Verification results (2026-09-19 snapshot)
 
-| Check | Observed result | Evidence |
+| Check | Observed result (2026-09-19) | Evidence |
 | --- | --- | --- |
-| `bun run check` | Pass, including TypeScript, coverage, ten publication/server tests, build, exports, and links | [Site check](evidence/site-check.log) |
-| Source-derived coverage | 428 records match the inventory and coverage matrix | [Checker](../scripts/check-coverage.py) |
+| `bun run check` | Pass (TypeScript, coverage, ten publication/server tests, build, exports, links) | [Site check](evidence/site-check.log) |
+| Source-derived coverage | 428 records match the 2026-09-19 inventory and coverage matrix | [Checker](../scripts/check-coverage.py) |
 | Published resources | 1,318 local links/resources and 172 search targets resolve | [Site check](evidence/site-check.log) |
 | Complete website A7 snippets | Ten standalone code fences compile and run natively | [Observed source and output](evidence/standalone-snippets.json) |
-| Repository examples | 43/43 compile, build, run, and match golden output | [Example results](examples-verification.json) |
-| Focused reference and stdlib probes | Valid cases pass; rejection/native-failure cases retained and documented | [Content verification](content-verification.md) |
+| Repository examples | 43/43 examples at that snapshot compile, build, run, and match golden output | [Example results](examples-verification.json) |
+| Focused reference and stdlib probes | Valid cases pass; rejections and native failures documented | [Content verification](content-verification.md) |
 | Full release gate | 9/9 checks pass, exit 0 | [Full log](evidence/full-release-gate.log) |
 | Browser layout | 30 route/width/theme cases and 46 all-page/width cases pass H1 and overflow checks | [Browser report](browser-verification.md) |
-| Agent retrieval | Five selective retrieval tasks pass; manifest JSON and missing-page 404 confirmed | [Retrieval report](agent-retrieval.md) |
+| Agent retrieval | Five selective retrieval tasks pass; manifest JSON and 404 confirmed | [Retrieval report](agent-retrieval.md) |
 
-The release gate includes 2,651 pytest cases, 43 debug artifacts, 43 release
-artifacts, 61 error-stage cases, docs style, secrets, package build, and clean
-wheel installation. It ran alongside unrelated compiler activity in the shared
-working tree. No failure was observed, but this is not an immutable release
-snapshot. Existing unrelated modifications were preserved.
+At that snapshot, the release gate ran 2,651 pytest cases, 43 debug and 43
+release artifacts, 61 error-stage cases, docs style, secrets, package build, and
+clean-venv wheel install checks alongside active compiler work. Existing
+unrelated changes were preserved, so this log does not represent an immutable
+release tag.
 
-Reproduce standalone snippet checks from `site/` with:
+Reproduce standalone snippet checks from `site/`:
 
 ```bash
 uv run python docs/verify-snippets.py
 ```
 
-The evidence records stdout and stderr. Ten complete snippets passed, including
-the final mutable-struct reference example with stdout `42`. Context-dependent
-fragments are identified as excerpts and are covered by repository examples or
-the linked integration probes; this does not certify every possible composition.
+Ten complete snippets passed, including the mutable-struct reference example
+(`42`). Context-dependent fragments are marked as excerpts and backed by full
+repository examples or integration probes.
 
 ## Design and interaction review
 
-The written option 2 plan was the design authority. No approved concept image
-was available, so no pixel-match claim is made. The final desktop and mobile
-captures were opened in the image viewer. The review checked these concrete
-requirements:
+With no approved option 2 concept image available, captures were checked against
+the written plan. Desktop and mobile screenshots were inspected directly:
 
 | Requirement | Implementation and observed result |
 | --- | --- |
-| Reading layout | 240px rail, centered article, 180px outline; disclosures below the specified breakpoints |
-| Typography | Local Inter Variable prose and navigation; JetBrains Mono code; 40px/32px titles and literal operators |
-| Palette | Plan's light/dark backgrounds, secondary surfaces, restrained red links, and visible focus colors |
-| Article links | Underlines explicitly restored after Tailwind's reset; verified computed underline |
-| Code and tables | Local overflow containers; literal source and accessible copy feedback; 44px mobile copy controls |
-| Diagrams | Authored ordered steps rendered as semantic flows for compilation, arrays, and reference access |
-| Navigation | Desktop rail visible after native-disclosure fix; short labels; no-JavaScript mobile disclosure works |
-| Wrapping | No global overflow at 320px, including enlarged text with required spacing overrides |
+| Reading layout | 240px rail, centered article, 180px outline; native disclosures below breakpoints |
+| Typography | Local Inter Variable prose/nav; JetBrains Mono code; 40px/32px titles, literal operators |
+| Palette | Neutral light/dark surfaces, restrained red links, visible focus rings |
+| Article links | Underlines restored over Tailwind reset; computed underline verified |
+| Code and tables | Local overflow wrappers; literal source, accessible copy feedback, 44px mobile buttons |
+| Diagrams | Ordered steps styled as semantic flows for pipeline, arrays, and reference access |
+| Navigation | Desktop rail visible; short labels; no-JS mobile disclosure works |
+| Wrapping | Zero global overflow at 320px, including 200% text with spacing overrides |
 
-Above-the-fold factual copy comes directly from the shared Markdown source.
-Invented successful terminal transcripts, decorative parchment, oversized display
-lettering, and text-reveal animation were removed. Search covers body text and
-identifiers. Keyboard selection, empty/loading/failure states, retry recovery,
-clipboard success/failure, theme persistence, blocked fonts, and unavailable
-storage were exercised. Actual clipboard text matched the code.
-
-Contrast calculations pass for text, links, focus rings, and control boundaries
-against both background types. One delayed uncached font load recorded CLS 0.
-That observation is not a field performance claim.
+Above-the-fold copy comes directly from shared Markdown. Decorative effects,
+invented terminal transcripts, and reveal animations were removed. Search covers
+body prose and identifiers, and tests exercised keyboard selection,
+empty/loading/error states, retry recovery, clipboard copy/failure, theme
+persistence, blocked fonts, and unavailable `localStorage`. Contrast checks pass
+for text, links, focus rings, and borders on both themes; one delayed uncached
+font load measured CLS 0 (not a field-performance claim).
 
 ## Remaining limitations
 
-The checks in this historical report passed at its source snapshot. Later
-native repairs verified escaped IO braces and ordinary signed `math.abs` result
-typing. The minimum signed input still needs qualification. The remaining
-restrictions from this report are:
+This historical report reflects its 2026-09-19 snapshot. Later native fixes
+verified escaped IO braces, signed `math.abs` return typing (minimum signed
+input remains unqualified), and compile-time `@type_set` aliases (which now emit
+no Zig and pass in `test/test_type_set_aliases.py`). Open restrictions recorded
+at that snapshot:
+
 - Scalar-filled fixed-array initializers are rejected.
-- Direct `string.len` access is rejected.
-- Top-level local `@type_set` aliases can fail code generation.
+- Direct `string.len` access was rejected at that snapshot (later enabled via L81).
+- Top-level local `@type_set` aliases failed codegen at the 2026-09-19 snapshot (later repaired).
 
-The coverage matrix records additional specification conflicts and unverified
-claims, including generic identifier rules and exhaustive evaluation-order
-behavior. None was treated as approval to change language behavior.
+[Coverage](coverage.md) lists further specification conflicts and unverified
+claims, including generic identifier rules and evaluation order.
 
-Visual checks used local Chromium. A 320 CSS pixel viewport exercised the layout
-width equivalent to 400% zoom on a 1280px window; actual browser chrome zoom was
-not automated. Screen readers, Firefox, Safari, and live GitHub Pages headers
-were not tested. Native dialog tabbing can move into browser chrome; it did not
-focus underlying page controls. The original concept-image comparison remains
-unavailable. These limits do not imply deployed acceptance.
+Browser checks ran in local headless Chromium. The 320px viewport tested layout
+width equivalent to 400% zoom on a 1280px window, without automating browser
+chrome zoom. Screen readers, Firefox, Safari, and live GitHub Pages HTTP headers
+were not tested. Tabbing in the `<dialog>` moved to browser chrome rather than
+leaking to underlying page controls.

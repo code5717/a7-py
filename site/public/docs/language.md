@@ -3,16 +3,16 @@ title: Language
 nav: Language
 group: Reference
 summary: Syntax, implementation qualifications, and evidence for the A7 language.
-order: 10
+order: 9
 ---
 
 # Language
 
 Start with the [tour](/a7-py/docs/tour.md) for a guided introduction. Use the
-reference topics below for syntax, restrictions, and implementation evidence.
-The [specification](https://github.com/code5717/a7-py/blob/master/docs/SPEC.md)
-contains the broader language design. It also contains proposals and examples
-that the current compiler cannot execute.
+reference topics below for exact syntax, restrictions, and evidence. The
+[specification](https://github.com/code5717/a7-py/blob/master/docs/SPEC.md)
+covers the full language design, including proposals and cut forms that the
+compiler does not accept.
 
 ## Reference topics
 
@@ -33,16 +33,16 @@ that the current compiler cannot execute.
 
 ## Reading support labels
 
-- **Supported** means the stated form has implementation and executable evidence.
-- **Limited** means a form works with explicit restrictions or known gaps.
-- **Unavailable** means the current implementation rejects or cannot execute it.
-- **Planned** means it is a design intention without a supported current path.
-- **Unverified** means evidence does not establish executable behavior.
+- **Supported**: the stated form has implementation and executable evidence.
+- **Limited**: the form works with explicit restrictions or known gaps.
+- **Unavailable**: the compiler rejects or cannot execute it.
+- **Planned**: design intent with no current implementation.
+- **Unverified**: existing evidence does not establish executable behavior.
 
-A label applies to its stated form, not to every program involving the feature.
-The [manifest](/a7-py/docs/manifest.json) records qualifications and evidence.
-The [coverage matrix](https://github.com/code5717/a7-py/blob/master/site/docs/coverage.md)
-maps the specification and implementation inventory to these topics.
+Each label applies to its stated form, not to every combination of features.
+The [manifest](/a7-py/docs/manifest.json) records qualifications and evidence,
+and the [coverage matrix](https://github.com/code5717/a7-py/blob/master/site/docs/coverage.md)
+maps specification headings and compiler inventory to these topics.
 
 ## Program shape
 
@@ -69,15 +69,15 @@ main :: fn() {
 
 ## Float remainder
 
-Float `%` uses a quotient truncated toward zero and retains the dividend's sign.
-`-5.5 % 2.0` is `-1.5` in constant expressions and at runtime. The compiler still
-requires a nonzero divisor.
+Float `%` truncates the quotient toward zero and keeps the dividend's sign.
+`-5.5 % 2.0` evaluates to `-1.5` in constant expressions and at runtime. Zero
+divisors are still rejected.
 
 ## Control flow
 
-Use `if`, `while`, `for`, `break`, `continue`, and `match`. A7 source
-recursion is rejected at compile time. Rewrite recursive algorithms with loops,
-index worklists, or explicit stacks.
+Use `if`, `while`, `for`, `break`, `continue`, and `match`. A7 bans source
+recursion at compile time; rewrite recursive algorithms with loops, index
+worklists, or explicit stacks.
 
 ```a7
 sum_to :: fn(n: usize) usize {
@@ -91,7 +91,7 @@ sum_to :: fn(n: usize) usize {
 }
 ```
 
-Indexed iteration:
+Indexed iteration binds a `usize` index:
 
 ```a7
 for index, value in items {
@@ -101,36 +101,35 @@ for index, value in items {
 
 ## Types
 
-Examples and docs may use:
+Supported and limited core types include:
 
-- Integers and floats
-- `bool`, `char`, strings
+- Explicit-width integers and floats
+- `bool`, `char`, and strings
 - Fixed arrays and slices
-- Structs, enums, and untagged unions
+- Structs, enums, and unions (tagged and untagged)
 - References with nil checks
 - Simple generic functions and structs
 
-Reserved or incomplete areas belong in [Status](/a7-py/docs/status.md), not in
-examples that pretend they are complete.
+Check [Status](/a7-py/docs/status.md) before relying on incomplete or planned
+features.
 
 ## Imports
 
-Standard library imports use virtual module paths:
+Standard library imports use virtual paths:
 
 ```a7
 io :: import "std/io"
 math :: import "std/math"
 ```
 
-Local file imports produce combined single-file Zig output. Cross-module typing
-and generic specialization have restrictions. See [modules](/a7-py/docs/language/modules.md).
+Local file imports emit into one combined Zig file. Cross-module typing and
+generic specialization have limits; see [modules](/a7-py/docs/language/modules.md).
 
 ## Hard rules
 
-- A7 source recursion is rejected. Use loops, index worklists, or explicit
-  stacks.
-- Use `usize` for sizes, lengths, capacities, and indexes.
+- Source recursion is rejected. Use loops, index worklists, or explicit stacks.
+- Use `usize` for sizes, lengths, capacities, and indices.
 - Reserve `isize` for signed pointer-sized offsets and position differences.
 - `new [N]T` is rejected. Use stack arrays or slices.
-- Public reference syntax does not expose address-of or dereference operators.
-  Pass lvalues directly to `ref` parameters.
+- Public reference syntax has no address-of or dereference operators. Pass
+  lvalues directly to `ref` parameters.

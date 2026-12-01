@@ -82,8 +82,10 @@ def iter_doc_paths(root: Path) -> list[Path]:
 
     for fixed in [
         root / "README.md",
-        root / "docs/RELEASE.md",
-        root / "docs/SECURITY.md",
+        root / "bench" / "README.md",
+        root / "examples" / "README.md",
+        root / "docs" / "RELEASE.md",
+        root / "docs" / "SECURITY.md",
         root / "site" / "README.md",
     ]:
         if fixed.exists():
@@ -92,6 +94,14 @@ def iter_doc_paths(root: Path) -> list[Path]:
     docs_dir = root / "docs"
     if docs_dir.exists():
         paths.update(docs_dir.glob("*.md"))
+
+    design_docs = root / "docs" / "design"
+    if design_docs.exists():
+        paths.update(design_docs.glob("*.md"))
+
+    site_top_docs = root / "site" / "docs"
+    if site_top_docs.exists():
+        paths.update(site_top_docs.glob("*.md"))
 
     site_content_docs = root / "site" / "src" / "content" / "docs"
     if site_content_docs.exists():

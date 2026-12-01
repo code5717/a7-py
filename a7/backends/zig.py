@@ -9,7 +9,7 @@ import re
 import struct
 from io import StringIO
 from importlib.resources import files
-from typing import Optional, Dict, Set
+from typing import Any, Optional, Dict, Set
 
 from ..ast_nodes import ASTNode, NodeKind, LiteralKind, BinaryOp, UnaryOp, AssignOp
 from ..cast_classifier import CastClass
@@ -80,6 +80,8 @@ class ZigCodeGenerator(CodeGenerator):
         # Untyped constants in scope (`SIZE :: 4`); `_visit_const` emits no
         # Zig declaration for them.
         self._untyped_consts: Dict[str, ASTNode] = {}
+        self._untyped_const_snapshots: list[dict[str, ASTNode]] = []
+        self._has_entry_main = False
 
     @property
     def file_extension(self) -> str:
@@ -140,6 +142,11 @@ class ZigCodeGenerator(CodeGenerator):
             d.name: d for d in (ast.declarations or [])
             if d.name and d.kind == NodeKind.CONST and d.value and getattr(d, "untyped_binding", False)
         }
+        self._untyped_const_snapshots = []
+        self._has_entry_main = any(
+            d.kind == NodeKind.FUNCTION and d.name == "main"
+            for d in (ast.declarations or [])
+        )
 
         # Implicit declarations emit only when user code or a runtime hook uses them.
         self._stdlib_decl_names = {d.name for d in ast.declarations or []
@@ -424,7 +431,7 @@ class ZigCodeGenerator(CodeGenerator):
                 # A prompt written with `io.print` must reach the terminal first.
                 lines.append("    __a7_stdout_flush();")
             lines.extend(io_runtime.joinpath(self._io_runtime["read_line"][1]).read_text(encoding="utf-8").splitlines())
-        if self._io_streams_needed:
+        if self._io_streams_needed and self._has_entry_main:
             lines.append("pub fn main(init: std.process.Init) void {")
             lines.append("    __a7_io = init.io;")
             if "stdout" in self._io_streams_needed:
@@ -517,6 +524,11 @@ class ZigCodeGenerator(CodeGenerator):
                 targets.extend(arg for i, arg in enumerate(node.arguments or []) if i in (getattr(node, "implicit_ref_args", set()) or set()))
             for target in targets:
                 while target is not None and target.kind in {NodeKind.FIELD_ACCESS, NodeKind.INDEX}:
+                    # Indexing a slice or dereferencing a ref/pointer mutates
+                    # the backing storage, not the slice/pointer binding itself.
+                    if isinstance(self._type_map.get(id(target.object)), (SliceType, ReferenceType, PointerType)):
+                        target = None
+                        break
                     target = target.object
                 if target is not None and target.kind == NodeKind.IDENTIFIER:
                     for scope in reversed(scopes):
@@ -570,16 +582,135 @@ class ZigCodeGenerator(CodeGenerator):
         self._walk_ast(node, visitor)
         return used
 
-    def _collect_nested_functions(self, body: ASTNode) -> list:
-        """FUNCTION nodes declared in a function body, at any block depth.
+    @staticmethod
+    def _merge_nested_scopes(scopes: list[dict[str, Optional[ASTNode]]]) -> dict[str, ASTNode]:
+        """Flatten active lexical scopes into visible nested-function bindings."""
+        merged: dict[str, ASTNode] = {}
+        for scope in scopes:
+            for name, fn_node in scope.items():
+                if fn_node is None:
+                    merged.pop(name, None)
+                else:
+                    merged[name] = fn_node
+        return merged
+
+    @staticmethod
+    def _schedule_scoped_child(work: list[tuple[str, Any]], child: Optional[ASTNode]) -> None:
+        """Schedule a statement child, adding a scope frame when it is not a BLOCK."""
+        if child is None:
+            return
+        if child.kind == NodeKind.BLOCK:
+            work.append(("visit", child))
+        else:
+            work.extend([("exit_scope", None), ("visit", child), ("enter_scope", None)])
+
+    @staticmethod
+    def _schedule_match_nested_work(work: list[tuple[str, Any]], node: ASTNode) -> None:
+        """Schedule match/match-expr arms in isolated lexical scope frames."""
+        if isinstance(node.else_case, ASTNode):
+            work.extend([("exit_scope", None), ("visit", node.else_case), ("enter_scope", None)])
+        elif isinstance(node.else_case, list):
+            work.append(("exit_scope", None))
+            for stmt in reversed(node.else_case):
+                if isinstance(stmt, ASTNode):
+                    work.append(("visit", stmt))
+            work.append(("enter_scope", None))
+        for case in reversed(node.cases or []):
+            work.append(("exit_scope", None))
+            for attr in ("statement", "expression"):
+                val = getattr(case, attr, None)
+                if isinstance(val, ASTNode):
+                    work.append(("visit", val))
+            for pat in reversed(case.patterns or []):
+                if isinstance(pat, ASTNode):
+                    if pat.kind == NodeKind.PATTERN_ENUM and not (pat.enum_type or "") and pat.name:
+                        work.append(("shadow", pat.name))
+                    elif pat.kind == NodeKind.PATTERN_IDENTIFIER and getattr(pat, "is_capture_pattern", False) and pat.name:
+                        work.append(("shadow", pat.name))
+                    work.append(("visit", pat))
+            work.append(("enter_scope", None))
+        if node.expression is not None:
+            work.append(("visit", node.expression))
+
+    def _collect_nested_functions(self, body: ASTNode) -> list[tuple[ASTNode, dict[str, ASTNode]]]:
+        """Collect nested FUNCTION nodes paired with their lexically visible siblings.
 
         A nested function's own body is not entered: its nested functions are
         collected when it is emitted. Iterative.
         """
-        nested = []
-        stack = [body]
-        while stack:
-            node = stack.pop()
+        nested: list[tuple[ASTNode, dict[str, ASTNode]]] = []
+        scopes: list[dict[str, Optional[ASTNode]]] = [{}]
+        work: list[tuple[str, Any]] = [("visit", body)]
+        while work:
+            event, item = work.pop()
+            if event == "exit_scope":
+                scopes.pop()
+                continue
+            if event == "enter_scope":
+                scopes.append({})
+                continue
+            if event == "shadow":
+                if item:
+                    scopes[-1][item] = None
+                continue
+            if event == "record_fn":
+                nested.append((item, self._merge_nested_scopes(scopes)))
+                continue
+            node = item
+            if node is None:
+                continue
+            kind = node.kind
+            if kind == NodeKind.FUNCTION:
+                nested.append((node, self._merge_nested_scopes(scopes)))
+                continue
+            if kind == NodeKind.BLOCK:
+                scopes.append({})
+                work.append(("exit_scope", None))
+                stmts = node.statements or []
+                block_fns = [s for s in stmts if s.kind == NodeKind.FUNCTION]
+                for fn in block_fns:
+                    if fn.name:
+                        scopes[-1][fn.name] = fn
+                for stmt in reversed(stmts):
+                    if stmt.kind == NodeKind.FUNCTION:
+                        work.append(("record_fn", stmt))
+                    else:
+                        work.append(("visit", stmt))
+                continue
+            if kind in {NodeKind.VAR, NodeKind.CONST, NodeKind.TYPE_ALIAS}:
+                if node.name:
+                    work.append(("shadow", node.name))
+            elif kind == NodeKind.IF_STMT:
+                self._schedule_scoped_child(work, node.else_stmt)
+                self._schedule_scoped_child(work, node.then_stmt)
+                if node.condition is not None:
+                    work.append(("visit", node.condition))
+                continue
+            elif kind == NodeKind.WHILE:
+                self._schedule_scoped_child(work, node.body)
+                if node.condition is not None:
+                    work.append(("visit", node.condition))
+                continue
+            elif kind == NodeKind.FOR:
+                work.append(("exit_scope", None))
+                for part in reversed([n for n in (node.init, node.condition, node.update, node.body) if n is not None]):
+                    work.append(("visit", part))
+                work.append(("enter_scope", None))
+                continue
+            elif kind in {NodeKind.FOR_IN, NodeKind.FOR_IN_INDEXED}:
+                if node.body is not None:
+                    work.append(("exit_scope", None))
+                    work.append(("visit", node.body))
+                    for name in (node.iterator, node.index_var):
+                        if name:
+                            work.append(("shadow", name))
+                    work.append(("enter_scope", None))
+                if node.iterable is not None:
+                    work.append(("visit", node.iterable))
+                continue
+            elif kind in {NodeKind.MATCH, NodeKind.MATCH_EXPR}:
+                self._schedule_match_nested_work(work, node)
+                continue
             children = []
             for attr in self._AST_CHILD_ATTRS:
                 value = getattr(node, attr, None)
@@ -588,11 +719,7 @@ class ZigCodeGenerator(CodeGenerator):
                 elif isinstance(value, list):
                     children.extend(child for child in value if isinstance(child, ASTNode))
             for child in reversed(children):
-                if child.kind == NodeKind.FUNCTION:
-                    nested.append(child)
-                else:
-                    stack.append(child)
-        nested.reverse()
+                work.append(("visit", child))
         return nested
 
     def _declared_names(self, function: ASTNode) -> Set[str]:
@@ -621,13 +748,18 @@ class ZigCodeGenerator(CodeGenerator):
                     stack.extend(c for c in value if isinstance(c, ASTNode) and c.kind != NodeKind.FUNCTION)
         return names
 
-    def _reject_captures(self, nested: ASTNode, outer_names: Set[str]) -> None:
+    def _reject_captures(
+        self,
+        nested: ASTNode,
+        outer_names: Set[str],
+        visible_nested_names: Set[str] | frozenset[str] = frozenset(),
+    ) -> None:
         """A nested function is emitted at file scope, so it cannot read a
         parameter or local of the function it is declared in."""
         own = self._declared_names(nested)
         captured = sorted(
             name for name in self._collect_used_identifiers(nested.body)
-            if name in outer_names and name not in own
+            if name in outer_names and name not in own and name not in visible_nested_names
         ) if nested.body else []
         if captured:
             raise CodegenError(
@@ -641,6 +773,7 @@ class ZigCodeGenerator(CodeGenerator):
         self._scope_stack.append(set())
         self._pending_discards.append([])
         self._rename_snapshots.append(self._rename_map.copy())
+        self._untyped_const_snapshots.append(self._untyped_consts.copy())
 
     def _pop_scope(self):
         if self._scope_stack:
@@ -649,6 +782,7 @@ class ZigCodeGenerator(CodeGenerator):
                 self._discard_replacements[marker] = "" if used else f"_ = {self._quote_identifier(name)};"
             self._scope_stack.pop()
             self._rename_map = self._rename_snapshots.pop()
+            self._untyped_consts = self._untyped_const_snapshots.pop()
 
     def _pending_discard(self, name: str) -> str:
         """Reserve a discard at the declaration, resolved before its scope is lost.
@@ -712,7 +846,7 @@ class ZigCodeGenerator(CodeGenerator):
         renames: Dict[str, str] = {}
         for decl in (ast.declarations or []):
             name = decl.name
-            if not name or name in renames or getattr(decl, "module_emit_prefix", ""):
+            if not name or name in renames:
                 continue
             if name == "main" or not (name in self._PREAMBLE_NAMES or name in hook_targets or name.startswith("__a7_")):
                 continue
@@ -889,21 +1023,19 @@ class ZigCodeGenerator(CodeGenerator):
         if action == "_visit_function":
             node, = payload
             name = node.name or "anonymous"
-            emit_prefix = getattr(node, "module_emit_prefix", "")
 
-            is_main = (name == "main" and not emit_prefix and id(node) not in self._hoisted_names)
+            is_main = (name == "main" and id(node) not in self._hoisted_names)
             if id(node) in self._hoisted_names:
                 emitted_name = self._hoisted_names[id(node)]
             elif is_main and self._io_streams_needed:
                 emitted_name = "__a7_user_main"
-            elif emit_prefix:
-                emitted_name = f"{emit_prefix}{name}"
             else:
                 emitted_name = self._global_renames.get(name, name)
 
             saved_mutated_declarations = self._mutated_declarations
             saved_used = self._used_identifiers
             saved_untyped_consts = self._untyped_consts
+            saved_untyped_const_snapshots = self._untyped_const_snapshots
             saved_generic_env = self._generic_env
             saved_rename_map = self._rename_map
             saved_snapshots = self._rename_snapshots
@@ -916,20 +1048,22 @@ class ZigCodeGenerator(CodeGenerator):
             nested_functions = self._collect_nested_functions(node.body) if node.body else []
             if nested_functions:
                 outer_names = self._declared_names(node)
-                for nested in nested_functions:
-                    self._reject_captures(nested, outer_names)
+                for nested, visible_nested in nested_functions:
+                    self._reject_captures(nested, outer_names, set(visible_nested))
                     self._hoisted_names[id(nested)] = self._unique_name(f"__a7_fn_{nested.name or 'anonymous'}")
-                # Nested functions call each other by their hoisted names.
-                self._rename_map = dict(saved_rename_map)
-                self._rename_map.update(
-                    (nested.name, self._hoisted_names[id(nested)]) for nested in nested_functions if nested.name
-                )
                 self._rename_snapshots = []
-                for nested in nested_functions:
+                self._untyped_const_snapshots = []
+                for nested, visible_nested in nested_functions:
+                    # Scope nested function renames to what is lexically visible
+                    # at this nested declaration so sibling blocks do not collide.
+                    self._rename_map = dict(saved_rename_map)
+                    for nested_name, nested_node in visible_nested.items():
+                        self._rename_map[nested_name] = self._hoisted_names[id(nested_node)]
                     (yield ("_visit_function", (nested,)))
                     self.output.write("\n")
                 self._rename_map = saved_rename_map
                 self._rename_snapshots = saved_snapshots
+                self._untyped_const_snapshots = saved_untyped_const_snapshots
 
             # Generic parameters: the declared list, then every `$T` the
             # signature names, in the order `_generic_call_args` passes them.
@@ -1680,12 +1814,10 @@ class ZigCodeGenerator(CodeGenerator):
             read |= self._collect_used_identifiers(reader)
         parts = []
         for name in names:
+            shown = self._quote_identifier(name) if name in read else "_"
             kind = kinds.get(name)
-            if kind is None:
-                parts.append(f"comptime {self._quote_identifier(name)}: type")
-            else:
-                shown = self._quote_identifier(name) if name in read else "_"
-                parts.append(f"comptime {shown}: {self._map_primitive_type(kind)}")
+            type_name = "type" if kind is None else self._map_primitive_type(kind)
+            parts.append(f"comptime {shown}: {type_name}")
         return ", ".join(parts)
 
     def _collect_generic_type_names(self, type_node, result, signature_order: bool = False):
@@ -2524,6 +2656,16 @@ class ZigCodeGenerator(CodeGenerator):
             node, = payload
             if node is None:
                 raise CodegenError("Zig backend: internal error: missing expression node")
+            expr = (yield ("_emit_expr_raw", (node,)))
+            if getattr(node, "implicit_ref_read", False):
+                self._require_backend_approval(node, "deref")
+                if node.kind == NodeKind.IDENTIFIER:
+                    return f"{expr}.?.*"
+                return f"({expr}).?.*"
+            return expr
+
+        if action == "_emit_expr_raw":
+            node, = payload
 
             deferred = getattr(node, "generic_pattern_exact", None)
             if deferred is not None:
@@ -2621,7 +2763,7 @@ class ZigCodeGenerator(CodeGenerator):
             operand = (yield ("_emit_expr", (node.operand,)))
             op = node.operator
 
-            operand_type = self._type_map.get(id(node.operand))
+            operand_type = self._effective_expr_type(node.operand)
             integral = isinstance(operand_type, PrimitiveType) and operand_type.is_integral()
             literal = node.operand.kind == NodeKind.LITERAL
             if op == UnaryOp.NOT:
@@ -2667,18 +2809,6 @@ class ZigCodeGenerator(CodeGenerator):
                 if self._has_top_level_comma(zig_args):
                     return f"{lowering.target}({fmt_str}, .{{ {zig_args} }})"
                 return f"{lowering.target}({fmt_str}, .{{{zig_args}}})"
-
-            file_module_call = getattr(node, "file_module_call", None)
-            if file_module_call:
-                prefix, field = file_module_call
-                args_list = self._generic_call_args(node)
-                implicit_ref_args = set(getattr(node, "implicit_ref_args", set()) or set())
-                for index, arg in enumerate(node.arguments or []):
-                    if index in implicit_ref_args:
-                        args_list.append(f"&{(yield ("_emit_expr", (arg,)))}")
-                    else:
-                        args_list.append((yield ("_emit_expr", (arg,))))
-                return f"{prefix}{field}({', '.join(args_list)})"
 
             lowering = self._hook_lowering(node)
             if lowering is not None:
@@ -2735,6 +2865,8 @@ class ZigCodeGenerator(CodeGenerator):
             node, = payload
             self._require_backend_approval(node, "slice")
             obj = (yield ("_emit_expr", (node.object,)))
+            if node.object is not None and node.object.kind == NodeKind.ARRAY_INIT:
+                obj = self._typed_array_literal(node.object, obj)
             start = (yield ("_emit_slice_bound", (node.start, "0",)))
             end = (yield ("_emit_slice_bound", (node.end, "",)))
             return f"{obj}[{start}..{end}]"
@@ -3301,7 +3433,11 @@ class ZigCodeGenerator(CodeGenerator):
             self._require_backend_approval(node, op.name.lower())
 
         # Special cases
-        if op in {BinaryOp.EQ, BinaryOp.NE} and self._is_string_type(self._type_map.get(id(node.left))):
+        left_effective = self._effective_expr_type(node.left)
+        right_effective = self._effective_expr_type(node.right)
+        if op in {BinaryOp.EQ, BinaryOp.NE} and (
+            self._is_string_type(left_effective) or self._is_string_type(right_effective)
+        ):
             # Zig compares slices by pointer; A7 compares strings by content.
             self._needs_std = True
             return f"{'!' if op == BinaryOp.NE else ''}std.mem.eql(u8, {left}, {right})"
@@ -3311,10 +3447,8 @@ class ZigCodeGenerator(CodeGenerator):
             return f"({left} or {right})"
         elif op == BinaryOp.DIV:
             # Use / for floating-point division, @divTrunc for integral division.
-            left_ty = self._type_map.get(id(node.left)) if node.left else None
-            right_ty = self._type_map.get(id(node.right)) if node.right else None
-            left_is_float = bool(left_ty and hasattr(left_ty, "is_floating") and left_ty.is_floating())
-            right_is_float = bool(right_ty and hasattr(right_ty, "is_floating") and right_ty.is_floating())
+            left_is_float = bool(left_effective and hasattr(left_effective, "is_floating") and left_effective.is_floating())
+            right_is_float = bool(right_effective and hasattr(right_effective, "is_floating") and right_effective.is_floating())
             if left_is_float or right_is_float:
                 return f"({left} / {right})"
             if self._divisor_may_be_minus_one(result_type, node.right):
@@ -3336,6 +3470,15 @@ class ZigCodeGenerator(CodeGenerator):
             return f"__a7_{helper}({self._emit_semantic_type(result_type)}, {left}, {right})"
         else:
             return f"({left} {zig_op} {right})"
+
+    def _effective_expr_type(self, node: Optional[ASTNode]):
+        """Return implicit auto-read referent type when marked, else the node type."""
+        if node is None:
+            return None
+        implicit_read = getattr(node, "implicit_ref_read_type", None)
+        if implicit_read is not None:
+            return implicit_read
+        return self._type_map.get(id(node))
 
     @staticmethod
     def _is_string_type(type_obj) -> bool:

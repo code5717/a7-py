@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import difflib
 import json
 import shutil
@@ -11,7 +12,13 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from verify_examples_common import find_examples, first_error_text, normalize_output, run_cmd
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from verify_examples_common import find_examples, first_error_text, normalize_output, run_cmd  # noqa: E402
+from zig_toolchain import default_jobs, open_zig_cache, require_zig, validate_jobs, zig_cache_args  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,21 +78,30 @@ def compile_source(example: Path, backend: str, profile: str, source_path: Path)
     return run_cmd(cmd, cwd=ROOT, timeout=60.0)
 
 
-def build_zig(source_path: Path, binary_path: Path, profile: str) -> tuple[bool, str]:
-    ast_check = run_cmd(["zig", "ast-check", str(source_path)], cwd=ROOT)
+def build_zig(
+    source_path: Path,
+    binary_path: Path,
+    profile: str,
+    *,
+    zig_bin: str = "zig",
+    cache_dir: Path | None = None,
+) -> tuple[bool, str]:
+    ast_check = run_cmd([zig_bin, "ast-check", str(source_path)], cwd=ROOT)
     if ast_check.returncode != 0:
         return False, f"zig ast-check failed:\n{first_error_text(ast_check)}"
 
-    fmt_check = run_cmd(["zig", "fmt", "--check", str(source_path)], cwd=ROOT)
+    fmt_check = run_cmd([zig_bin, "fmt", "--check", str(source_path)], cwd=ROOT)
     if fmt_check.returncode != 0:
         return False, f"zig fmt --check failed:\n{first_error_text(fmt_check)}"
 
+    cache_flags = zig_cache_args(cache_dir) if cache_dir is not None else []
     build = run_cmd(
         [
-            "zig",
+            zig_bin,
             "build-exe",
             str(source_path),
             *PROFILE_FLAGS[profile]["zig"],
+            *cache_flags,
             f"-femit-bin={binary_path}",
         ],
         cwd=ROOT,
@@ -147,6 +163,9 @@ def build_example(
     out_dir: Path,
     fixtures_dir: Path,
     timeout: float,
+    *,
+    zig_bin: str = "zig",
+    cache_dir: Path | None = None,
 ) -> BuildResult:
     source_ext = ".zig"
     source_path = out_dir / backend / "src" / f"{example.stem}{source_ext}"
@@ -169,7 +188,9 @@ def build_example(
     result.compile_ok = True
 
     if backend == "zig":
-        built, error = build_zig(source_path, binary_path, profile)
+        built, error = build_zig(
+            source_path, binary_path, profile, zig_bin=zig_bin, cache_dir=cache_dir
+        )
     else:
         result.error = f"unknown backend: {backend}"
         return result
@@ -254,15 +275,27 @@ def main() -> int:
         default="",
         help="Optional path to write a JSON report",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=default_jobs(),
+        help="Parallel build workers (1..8)",
+    )
     args = parser.parse_args()
+    try:
+        jobs = validate_jobs(args.jobs)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
 
     examples_dir = Path(args.examples_dir).resolve()
     fixtures_dir = Path(args.fixtures_dir).resolve()
     out_dir = Path(args.out_dir).resolve() if args.out_dir else ROOT / "build" / args.profile
     backends = [args.backend]
 
-    if not shutil.which("zig"):
-        print("zig is required for native artifact builds", file=sys.stderr)
+    zig_bin, zig_err = require_zig()
+    if zig_bin is None:
+        print(zig_err, file=sys.stderr)
         return 2
 
     examples = find_examples(examples_dir)
@@ -273,18 +306,43 @@ def main() -> int:
     if args.clean and out_dir.exists():
         shutil.rmtree(out_dir)
 
-    results = [
-        build_example(
-            example=example,
-            backend=backend,
-            profile=args.profile,
-            out_dir=out_dir,
-            fixtures_dir=fixtures_dir,
-            timeout=args.timeout,
-        )
-        for backend in backends
-        for example in examples
-    ]
+    cache_dir, managed_cache = open_zig_cache()
+    try:
+        work_items = [(backend, example) for backend in backends for example in examples]
+        if jobs == 1:
+            results = [
+                build_example(
+                    example=example,
+                    backend=backend,
+                    profile=args.profile,
+                    out_dir=out_dir,
+                    fixtures_dir=fixtures_dir,
+                    timeout=args.timeout,
+                    zig_bin=zig_bin,
+                    cache_dir=cache_dir,
+                )
+                for backend, example in work_items
+            ]
+        else:
+            with ThreadPoolExecutor(max_workers=jobs) as pool:
+                results = list(
+                    pool.map(
+                        lambda pair: build_example(
+                            example=pair[1],
+                            backend=pair[0],
+                            profile=args.profile,
+                            out_dir=out_dir,
+                            fixtures_dir=fixtures_dir,
+                            timeout=args.timeout,
+                            zig_bin=zig_bin,
+                            cache_dir=cache_dir,
+                        ),
+                        work_items,
+                    )
+                )
+    finally:
+        if managed_cache:
+            shutil.rmtree(cache_dir, ignore_errors=True)
 
     passed, total = summarize(results)
 

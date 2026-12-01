@@ -376,7 +376,10 @@ class Parser:
         # Function declarations can also start with just 'fn'
         if self.match(TokenType.FN):
             raise ParseError.from_token(
-                "Function declarations must have names", self.current(), self.filename
+                "Function declarations must have names",
+                self.current(),
+                self.filename,
+                self.source_lines,
             )
 
         # If we reach here, this is not a valid declaration
@@ -384,6 +387,7 @@ class Parser:
             "Expected declaration (constant, variable, or function)",
             self.current(),
             self.filename,
+            self.source_lines,
         )
 
     def parse_generic_decl(self, is_public: bool) -> ASTNode:
@@ -410,9 +414,26 @@ class Parser:
             decl.generic_params = generic_params
             return decl
         elif self.match(TokenType.FN):
+            if self._is_fn_type_alias():
+                decl = self._parse_fn_type_alias(name, is_public, name_token)
+                decl.generic_params = generic_params
+                return decl
             decl = self.parse_function_decl_with_name(name, is_public, name_token)
             decl.generic_params = generic_params
             return decl
+        elif (
+            self._is_type_start()
+            or (self.match(TokenType.LEFT_BRACKET) and self._bracket_starts_type())
+        ):
+            type_node = self.parse_type()
+            return ASTNode(
+                kind=NodeKind.TYPE_ALIAS,
+                name=name,
+                value=type_node,
+                generic_params=generic_params,
+                is_public=is_public,
+                span=create_span_from_token(name_token),
+            )
         else:
             # Generic constant — fall through to expression
             value = self.parse_expression()
@@ -441,7 +462,10 @@ class Parser:
         # Parse module path
         if not self.match(TokenType.STRING_LITERAL):
             raise ParseError.from_token(
-                "Expected module path after import", self.current(), self.filename
+                "Expected module path after import",
+                self.current(),
+                self.filename,
+                self.source_lines,
             )
 
         module_path = self.advance().value[1:-1]  # Remove quotes
@@ -516,7 +540,10 @@ class Parser:
                 )
             else:
                 raise ParseError.from_token(
-                    "Expected module path after import", self.current(), self.filename
+                    "Expected module path after import",
+                    self.current(),
+                    self.filename,
+                    self.source_lines,
                 )
 
         # Type alias: Handle :: u64, Vector :: [3]f32, etc.
@@ -524,7 +551,7 @@ class Parser:
         # value N, and the parser cannot tell a value from a named type.
         if (
             self._is_type_start()
-            or self.match(TokenType.LEFT_BRACKET)
+            or (self.match(TokenType.LEFT_BRACKET) and self._bracket_starts_type())
         ):
             type_node = self.parse_type()
             return ASTNode(
@@ -564,9 +591,18 @@ class Parser:
         if first_inside.type == TokenType.RIGHT_PAREN:
             # Look past ) for optional return type, then check for {
             offset += 1
+            prev_type = TokenType.RIGHT_PAREN
             while offset < len(self.tokens) - self.position:
                 tok = self.peek(offset)
                 if tok.type == TokenType.LEFT_BRACE:
+                    # Inline struct return types (`fn() struct { ... }`) use braces
+                    # for fields rather than a function body.
+                    if prev_type == TokenType.STRUCT:
+                        close = self._close_at.get(self.position + offset)
+                        if close is not None:
+                            offset = close - self.position + 1
+                            prev_type = TokenType.RIGHT_BRACE
+                            continue
                     return False  # Has body → function declaration
                 if tok.type == TokenType.TERMINATOR:
                     # The body or a where-clause may start on the next line,
@@ -575,6 +611,7 @@ class Parser:
                     return after not in (TokenType.LEFT_BRACE, TokenType.WHERE)
                 if tok.type == TokenType.EOF:
                     return True  # No body → type alias
+                prev_type = tok.type
                 offset += 1
             return True
 
@@ -682,6 +719,7 @@ class Parser:
                     "Expected function body after function signature",
                     self.current(),
                     self.filename,
+                    self.source_lines,
                 )
             body = (yield ("parse_block", None))
 
@@ -876,7 +914,7 @@ class Parser:
                             return (yield ("parse_function_decl_with_name", (name_token.value, False, name_token)))
                         elif (
                             self._is_type_start()
-                            or self.match(TokenType.LEFT_BRACKET)
+                            or (self.match(TokenType.LEFT_BRACKET) and self._bracket_starts_type())
                         ):
                             # Type alias: Handle :: u64, Vector :: [3]f32, etc.
                             # A bare identifier stays a constant (see above).
@@ -1091,17 +1129,19 @@ class Parser:
                     constraint=constraint,
                     span=create_span_from_token(start),
                 )
-                if self.match(TokenType.COMMA, TokenType.LEFT_BRACE) or self.at_end():
+                if self.match(TokenType.COMMA, TokenType.LEFT_BRACE, TokenType.RIGHT_BRACE) or self.at_end():
                     entries.append(entry)
                 elif self.match(TokenType.TERMINATOR):
                     # A newline ends the clause; a comma after it continues it.
                     self.skip_terminators()
                     entries.append(entry)
                 else:
-                    # Anything else trailing the type is not a set membership.
-                    entry.where_valid = False
-                    entries.append(entry)
-                    self._skip_where_bound()
+                    raise ParseError.from_token(
+                        f"Expected ',', '{{', or newline after where-clause constraint, found {_describe(self.current())}",
+                        self.current(),
+                        self.filename,
+                        self.source_lines,
+                    )
             else:
                 # Not `Name: ...`: a richer predicate. Mark it so the checker
                 # rejects it instead of the parser accepting it silently.
@@ -1123,24 +1163,35 @@ class Parser:
                     "Expected a constraint after ',' in where clause",
                     self.current(),
                     self.filename,
+                    self.source_lines,
                 )
         if not entries:
             raise ParseError.from_token(
                 "Expected at least one constraint after 'where'",
                 self.current(),
                 self.filename,
+                self.source_lines,
             )
         return entries
 
     def _skip_where_bound(self) -> None:
-        """Skip one malformed where entry; stop before comma, brace, or EOL."""
+        """Skip one malformed where entry; stop before comma, brace, EOL, or next decl."""
         depth = 0
         while not self.at_end():
-            if depth == 0 and self.match(
-                TokenType.COMMA,
-                TokenType.LEFT_BRACE,
-                TokenType.RIGHT_BRACE,
-                TokenType.TERMINATOR,
+            if depth == 0 and (
+                self.match(
+                    TokenType.COMMA,
+                    TokenType.LEFT_BRACE,
+                    TokenType.RIGHT_BRACE,
+                    TokenType.TERMINATOR,
+                    TokenType.PUB,
+                    TokenType.IMPORT,
+                    TokenType.FN,
+                    TokenType.STRUCT,
+                    TokenType.ENUM,
+                    TokenType.UNION,
+                )
+                or self.peek().type in (TokenType.DECLARE_CONST, TokenType.DECLARE_VAR)
             ):
                 break
             if self.match(TokenType.LEFT_PAREN, TokenType.LEFT_BRACKET, TokenType.LEFT_BRACE):
@@ -1388,7 +1439,9 @@ class Parser:
                         start_token.value, create_span_from_token(start_token)
                     )
 
-                raise ParseError.from_token("Expected type", self.current(), self.filename)
+                raise ParseError.from_token(
+                    "Expected type", self.current(), self.filename, self.source_lines
+                )
 
             finally:
                 self._exit_nesting()
@@ -1443,7 +1496,9 @@ class Parser:
                                                    TokenType.COMMA):
                         raise ParseError.from_token(
                             f"Expected expression after '{op_token.value}' operator",
-                            self.current(), self.filename
+                            self.current(),
+                            self.filename,
+                            self.source_lines,
                         )
 
                     # Right associative operators would use precedence here,
@@ -1637,6 +1692,8 @@ class Parser:
             # Identifiers, cast expressions, or struct literals
             if self.match(TokenType.IDENTIFIER):
                 name = self.advance().value
+                base_position = self.position
+                base_name = name
                 if self.match(TokenType.DOT) and self.peek().type == TokenType.IDENTIFIER:
                     after = self.position + 2
                     close = self._close_at.get(after)
@@ -1678,9 +1735,10 @@ class Parser:
                     except ParseError as e:
                         if getattr(e, "fatal", False):
                             raise
-                        # Not a generic struct literal: parse it as a call.
+                        # Not a generic struct literal: restore pre-dot state and parse as call/field access.
                         self._not_generic_literal.add(saved_position)
-                        self.position = saved_position
+                        self.position = base_position
+                        name = base_name
 
                 # Check for struct literal: Person{...}
                 # Only parse as struct literal if we're in an appropriate context

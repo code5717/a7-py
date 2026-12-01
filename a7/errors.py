@@ -552,23 +552,25 @@ class ErrorFormatter:
         self, source_lines: List[str], span: SourceSpan, context_lines: int
     ) -> Text:
         """Build syntax-highlighted source code context with error highlighting."""
-        # For small files, ensure we show reasonable context
+        # For small files, ensure we show reasonable context. Include virtual
+        # EOF lines (e.g. after a trailing newline) when span lands past EOF.
         total_lines = len(source_lines)
+        max_line = max(total_lines, span.end_line)
 
         if total_lines <= 5:
             # For very small files, show all lines
             start_show = 1
-            end_show = total_lines
+            end_show = max_line
         else:
             # For larger files, use the requested context
             start_show = max(1, span.start_line - context_lines)
-            end_show = min(total_lines, span.end_line + context_lines)
+            end_show = min(max_line, span.end_line + context_lines)
 
             # Ensure we show at least one line of context if possible
             if start_show == span.start_line and start_show > 1:
                 start_show = max(1, start_show - 1)
-            if end_show == span.end_line and end_show < total_lines:
-                end_show = min(total_lines, end_show + 1)
+            if end_show == span.end_line and end_show < max_line:
+                end_show = min(max_line, end_show + 1)
 
         context_text = Text()
 
@@ -591,13 +593,15 @@ class ErrorFormatter:
 
             # Determine line styling
             if span.start_line <= line_num <= span.end_line:
+                # Columns are 1-based; clamp 0-column synthetic spans to 0.
+                start_col = max(0, span.start_column - 1)
+                end_col = max(start_col, span.end_column - 1)
                 # This line contains the error
                 if line_num == span.start_line == span.end_line:
                     # Single line error - highlight the exact span
-                    # Columns are 1-based, so subtract 1 for 0-based indexing
-                    before = line_content[: span.start_column - 1]
-                    error_part = line_content[span.start_column - 1 : span.end_column - 1]
-                    after = line_content[span.end_column - 1 :]
+                    before = line_content[:start_col]
+                    error_part = line_content[start_col:end_col]
+                    after = line_content[end_col:]
 
                     # White/default color for code
                     context_text.append(before, style="white")
@@ -606,15 +610,14 @@ class ErrorFormatter:
                 else:
                     # Multi-line error
                     if line_num == span.start_line:
-                        # Columns are 1-based, so subtract 1 for 0-based indexing
-                        before = line_content[: span.start_column - 1]
-                        error_part = line_content[span.start_column - 1 :]
+                        before = line_content[:start_col]
+                        error_part = line_content[start_col:]
                         context_text.append(before, style="white")
                         context_text.append(error_part, style="black on red")
                     elif line_num == span.end_line:
-                        # Columns are 1-based, so subtract 1 for 0-based indexing
-                        error_part = line_content[: span.end_column - 1]
-                        after = line_content[span.end_column - 1 :]
+                        end_line_col = max(0, span.end_column - 1)
+                        error_part = line_content[:end_line_col]
+                        after = line_content[end_line_col:]
                         context_text.append(error_part, style="black on red")
                         context_text.append(after, style="white")
                     else:
@@ -625,8 +628,7 @@ class ErrorFormatter:
                 # Add underline pointer line for single-line errors
                 if line_num == span.start_line == span.end_line:
                     pointer_prefix = " " * 4 + " ┃ "
-                    # Column is 1-based, so subtract 1 for 0-based spacing
-                    pointer_spaces = " " * (span.start_column - 1)
+                    pointer_spaces = " " * start_col
                     # Use a mix of characters dynamically sized to the error
                     if span.length > 1:
                         # Create underline that matches the exact error span length, pointing up

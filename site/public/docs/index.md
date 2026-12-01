@@ -21,28 +21,17 @@ uv run a7 check examples/001_hello.a7
 uv run a7 run examples/001_hello.a7
 ```
 
-Expected program output:
+Expected output:
 
 ```text
 Hello, World!
 ```
 
-`check` validates without writing files. `run` builds a temporary executable.
-To keep one, use `uv run a7 build examples/001_hello.a7 -o hello`. The
-file-first command `uv run a7 examples/001_hello.a7` emits Zig source only.
-
-## A first program
-
-```a7
-io :: import "std/io"
-
-main :: fn() {
-    io.println("Hello, World!")
-}
-```
-
-Keep editing this shape: import capabilities, declare a `main` with no
-parameters, and print. When setup fails, match the symptom in
+Executable programs import modules such as `std/io` and define a parameterless
+`main :: fn()`. `check` validates without writing files, and `run` builds and
+runs a temporary binary. Run `uv run a7 build examples/001_hello.a7 -o hello` to
+keep the executable, or `uv run a7 examples/001_hello.a7` to emit Zig source
+only. If setup fails, match the symptom in
 [Get started](/a7-py/docs/start.md#common-setup-failures) before retrying.
 
 ## Pipeline
@@ -58,41 +47,40 @@ The boundary is the generated `.zig` file. See the expanded
 
 ## Read order
 
-- **Get started** — install, compile, and fix setup failures: [Get started](/a7-py/docs/start.md).
-- **Tour** — learn by changing small runnable excerpts: [Tour](/a7-py/docs/tour.md).
-- **Examples** — find callbacks, lists, trees, and reports: [Examples](/a7-py/docs/examples.md).
-- **Language reference** — look up syntax and restrictions: [Language reference](/a7-py/docs/language.md).
-- **Standard library** — print output or call math functions: [Standard library](/a7-py/docs/stdlib.md).
-- **Compiler** — automate compilation and read exit codes: [Compiler](/a7-py/docs/compiler.md).
-- **Status** — check what remains incomplete before choosing A7: [Status](/a7-py/docs/status.md).
-- **Agent usage** — retrieve Markdown and metadata: [Agent usage](/a7-py/docs/agent-usage.md).
+- [Get started](/a7-py/docs/start.md): install the toolchain, compile a program, and fix setup failures.
+- [Tour](/a7-py/docs/tour.md): learn core syntax through short runnable excerpts.
+- [Examples](/a7-py/docs/examples.md): browse checked-in programs and their expected output.
+- [Language reference](/a7-py/docs/language.md): check exact syntax, types, and compiler rules.
+- [Standard library](/a7-py/docs/stdlib.md): read supported `std/io` and `std/math` calls.
+- [Compiler](/a7-py/docs/compiler.md): use CLI modes, build profiles, JSON output, and exit codes.
+- [Status](/a7-py/docs/status.md): check known gaps and planned work before choosing A7.
+- [Agent usage](/a7-py/docs/agent-usage.md): retrieve Markdown twins and structured metadata.
 
 ## Experimental status
 
-A7 is pre-1.0. A passing example does not establish support for every program
-with similar syntax. Source recursion is rejected. Generic specialization,
-module typing, integer overflow rules, reference aliasing, and lifetime checks
-have limitations. Tensors, automatic memory management, and concurrency are
-planned work. Read [status](/a7-py/docs/status.md) before choosing A7 for a project.
+A7 is pre-1.0. A passing example does not prove that similar programs work.
+Source recursion is rejected. Generic specialization, module typing, integer
+overflow rules, reference aliasing, and lifetime checks all have open limits.
+Tensors, automatic memory management, and concurrency are not implemented yet.
+Read [Status](/a7-py/docs/status.md) before starting a project in A7.
 
 > A7 is not a sandbox. Compiled programs run with your account's permissions.
 > Only compile and execute source you trust.
 
 ## Repository docs
 
-[README](https://github.com/code5717/a7-py/blob/master/README.md) and
-[release instructions](https://github.com/code5717/a7-py/blob/master/docs/RELEASE.md)
-are the user-facing source authorities. The
+[README](https://github.com/code5717/a7-py/blob/master/README.md) and the
+[release checklist](https://github.com/code5717/a7-py/blob/master/docs/RELEASE.md)
+are the authoritative guides for CLI usage and builds. The
 [specification](https://github.com/code5717/a7-py/blob/master/docs/SPEC.md)
 describes language semantics, while
-[current status](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md)
-records implementation gaps. Reference topics qualify specification claims
-against implementation evidence. Research proposals do not establish support.
+[STATUS.md](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md)
+records implementation gaps. Reference pages qualify specification claims
+against current compiler evidence; research proposals are not implemented features.
 
 ## Public contract
 
-Existing page routes and `/a7-py/docs/*.md` entry points remain available.
-Every topic has a Markdown twin, including nested language topics. Start agent
-retrieval at [llms.txt](/a7-py/llms.txt). Use the
-[manifest](/a7-py/docs/manifest.json) for page and feature metadata, or the
-[full corpus](/a7-py/llms-full.txt) when you need every page.
+Every page has a Markdown twin at `/a7-py/docs/*.md`, including nested language
+topics. Agents should start at [llms.txt](/a7-py/llms.txt), read the
+[manifest](/a7-py/docs/manifest.json) for page and feature metadata, or fetch the
+[full corpus](/a7-py/llms-full.txt) when the whole site is needed.

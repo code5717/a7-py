@@ -60,6 +60,7 @@ def test_package_exports_compiler_api() -> None:
     assert callable(a7.compile_a7_project)
 
 
+@pytest.mark.zig
 def test_wheel_install_smoke_uses_built_artifact(tmp_path: Path) -> None:
     result = subprocess.run(
         [
@@ -81,9 +82,7 @@ def test_wheel_install_smoke_uses_built_artifact(tmp_path: Path) -> None:
 
 
 @pytest.mark.zig
-def test_debug_build_script_verifies_single_zig_example(tmp_path: Path) -> None:
-    assert shutil.which("zig"), "Zig is required for native release verification"
-
+def test_debug_build_script_verifies_single_zig_example(tmp_path: Path, zig: str) -> None:
     examples_dir = tmp_path / "examples"
     examples_dir.mkdir()
     shutil.copy(ROOT / "examples" / "001_hello.a7", examples_dir / "001_hello.a7")

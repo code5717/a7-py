@@ -37,6 +37,7 @@ def stage_sources(tmp_path: Path) -> dict[str, Path]:
     return build_stage_sources(tmp_path)
 
 
+@pytest.mark.slow
 def test_shared_audit_matrix_matches_pytest_matrix(stage_sources: dict[str, Path], tmp_path: Path) -> None:
     from error_stage_common import audit_payload, run_audit_with_sources
 

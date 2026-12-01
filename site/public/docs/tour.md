@@ -8,18 +8,17 @@ order: 2
 
 # A7 tour
 
-Start with [installation](/a7-py/docs/start.md). Each fragment below is an excerpt of a
-complete source file, not a standalone program. Run the main tour from the
+Start with [installation](/a7-py/docs/start.md). Each code block below is an
+excerpt from a complete example, not a standalone file. Run the tour from the
 repository root:
 
 ```bash
-uv run a7 examples/037_language_tour.a7
-zig run examples/037_language_tour.zig
+uv run a7 run examples/037_language_tour.a7
 ```
 
-The [complete source](https://github.com/code5717/a7-py/blob/master/examples/037_language_tour.a7)
-and [expected output](https://github.com/code5717/a7-py/blob/master/test/fixtures/golden_outputs/037_language_tour.out)
-let you compare each lesson with the actual program.
+Compare these excerpts with the
+[complete source](https://github.com/code5717/a7-py/blob/master/examples/037_language_tour.a7)
+and [expected output](https://github.com/code5717/a7-py/blob/master/test/fixtures/golden_outputs/037_language_tour.out).
 
 ## 1. Declare values
 
@@ -29,9 +28,9 @@ version := 1
 io.println("{} tour v{}", name, version)
 ```
 
-`: Type =` declares a binding with an explicit type. `:=` infers its type.
-`::` introduces constants and named declarations such as functions. The output
-line is `A7 tour v1`. Change the string and run the file again.
+`: Type =` declares a variable with an explicit type, and `:=` infers its type.
+`::` introduces constants and named declarations such as functions. This excerpt
+prints `A7 tour v1`. Change the string and run the file again.
 See [declarations](/a7-py/docs/language/declarations.md).
 
 ## 2. Work with arrays and slices
@@ -46,9 +45,9 @@ for value in middle {
 io.println("slice total = {}", total)
 ```
 
-`[5]i32` holds five integers. The slice selects indices 1, 2, and 3, so this
-prints `slice total = 26`. The upper bound is exclusive. Slices view existing
-storage. Use `usize` for index variables and lengths.
+`[5]i32` holds five integers. The slice `numbers[1..4]` selects indices 1, 2,
+and 3 (the upper bound is exclusive), so this prints `slice total = 26`. Slices
+view existing storage. Use `usize` for index variables and lengths.
 See [arrays and strings](/a7-py/docs/language/arrays-strings.md).
 
 ## 3. Pass structured values
@@ -64,8 +63,8 @@ area :: fn(point: Point) i32 {
 }
 ```
 
-The tour constructs `Point{x: 6, y: 7}` and prints `area = 42`.
-Named fields make the structure explicit. `ret` returns a value.
+Struct literals name every field: `Point{x: 6, y: 7}` gives `area = 42`. `ret`
+returns a value from the function.
 See [aggregate types](/a7-py/docs/language/aggregate-types.md) and
 [functions](/a7-py/docs/language/functions.md).
 
@@ -79,10 +78,10 @@ while countdown > 0 {
 }
 ```
 
-This prints countdown lines for 3, 2, and 1. The same source also matches an enum
-with one case per variant. Source recursion is banned, including mutual and
-local function-pointer alias cycles. Use loops or explicit worklists.
-See [control flow](/a7-py/docs/language/control-flow.md).
+This loop prints countdown lines for 3, 2, and 1. The tour file also matches an
+enum with one `case` per variant. Source recursion is banned, including mutual
+recursion and function-pointer alias cycles; use loops or explicit worklists
+instead. See [control flow](/a7-py/docs/language/control-flow.md).
 
 ## 5. Update through a reference
 
@@ -92,8 +91,8 @@ bump :: fn(value: ref i32) {
 }
 ```
 
-The tour passes an ordinary lvalue to `bump`. A declared local lowers to a
-mutable `var`, so it can be passed by reference directly:
+Declared locals are mutable, so you can pass a variable directly to a `ref`
+parameter:
 
 ```a7
 counter: i32 = 41
@@ -101,18 +100,17 @@ bump(counter)
 io.println("counter = {}", counter)
 ```
 
-The output is `counter = 42`. A7 has no public address-of or dereference
-operators. The full tour also allocates a struct with `new`, checks for `nil`,
-and registers `defer del` cleanup. These checks do not establish complete
-ownership or lifetime safety. See [memory](/a7-py/docs/language/memory.md).
+This prints `counter = 42`. A7 has no address-of or dereference operators. The
+tour file also allocates a struct with `new`, checks it against `nil`, and
+registers cleanup with `defer del`. Lifetime and alias checks remain partial.
+See [memory](/a7-py/docs/language/memory.md).
 
 ## 6. Reuse a generic function
 
-Generics have their own complete example:
+Generics are shown in their own example:
 
 ```bash
-uv run a7 examples/014_generics.a7
-zig run examples/014_generics.zig
+uv run a7 run examples/014_generics.a7
 ```
 
 ```a7
@@ -121,17 +119,17 @@ identity($T) :: fn(value: $T) $T {
 }
 ```
 
-Inside `main`, `identity(7)` returns the integer and `identity("ok")` returns
-the string. The compiler infers `$T` at each call. The example also instantiates
-`Box(i32)`, a nested box, and `Pair(i32, string)`.
-
-See the [source](https://github.com/code5717/a7-py/blob/master/examples/014_generics.a7),
-[expected output](https://github.com/code5717/a7-py/blob/master/test/fixtures/golden_outputs/014_generics.out),
-and [generic restrictions](/a7-py/docs/language/generics.md). These direct top-level
-calls do not establish arbitrary call-chain or cross-module specialization.
+Inside `main`, `identity(7)` returns `7` and `identity("ok")` returns `"ok"`,
+with `$T` inferred at each call. `014_generics.a7` also instantiates
+`Box(i32)`, nested boxes, `Pair(i32, string)`, and `where T: Integer`
+constraints. Direct top-level specialization works, while arbitrary call-chain
+and cross-module propagation have limits. See
+[014_generics.a7](https://github.com/code5717/a7-py/blob/master/examples/014_generics.a7),
+[014_generics.out](https://github.com/code5717/a7-py/blob/master/test/fixtures/golden_outputs/014_generics.out),
+and [generics](/a7-py/docs/language/generics.md).
 
 ## Next examples
 
-Use the [example index](/a7-py/docs/examples.md) to find callbacks, iterative linked
-lists and trees, sorting, text analysis, and small reporting programs. Consult
-the [reference](/a7-py/docs/language.md) when you need exact restrictions.
+Browse the [example index](/a7-py/docs/examples.md) for callbacks, iterative
+linked lists and trees, sorting, text analysis, and small reporting programs, or
+read the [language reference](/a7-py/docs/language.md) for exact rules.

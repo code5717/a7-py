@@ -186,6 +186,7 @@ class ASTNode:
     return_type: Optional["ASTNode"] = None
     body: Optional["ASTNode"] = None
     generic_params: Optional[List["ASTNode"]] = None
+    where_clause: Optional[List["ASTNode"]] = None
 
     # Struct/Union/Enum-specific
     fields: Optional[List["ASTNode"]] = None
@@ -227,6 +228,7 @@ class ASTNode:
     then_expr: Optional["ASTNode"] = None
     else_expr: Optional["ASTNode"] = None
     struct_type: Optional["ASTNode"] = None
+    inline_type: Optional["ASTNode"] = None
     field_inits: Optional[List["ASTNode"]] = None
     elements: Optional[List["ASTNode"]] = None
 
@@ -257,6 +259,7 @@ class ASTNode:
     variant_type: Optional["ASTNode"] = None
     is_variadic: bool = False
     constraint: Optional["ASTNode"] = None
+    where_valid: bool = True
     patterns: Optional[List["ASTNode"]] = None
     has_fallthrough: bool = False
 

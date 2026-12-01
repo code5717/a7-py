@@ -22,24 +22,9 @@ import subprocess
 import sys
 
 import pytest
-from conftest import shared_zig_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ("Debug", "ReleaseFast")
-
-
-@pytest.fixture(scope="module")
-def zig():
-    executable = os.environ.get("A7_TEST_ZIG") or shutil.which("zig")
-    assert executable, "Zig 0.17.1 required: set A7_TEST_ZIG or PATH"
-    version = subprocess.run([executable, "version"], capture_output=True, text=True)
-    assert version.returncode == 0 and version.stdout.strip() == "0.17.1", version
-    return executable
-
-
-@pytest.fixture(scope="module")
-def zig_cache():
-    return shared_zig_cache()
 
 
 def run_cli(src, out):

@@ -300,7 +300,14 @@ class ReadonlyRequirements:
                 key = self.key(node)
                 if key in self.globals:
                     reasons.add('global storage')
-                result = state.values.get(key, self.unknown)
+                if getattr(node, "implicit_ref_read", False) and isinstance(self.node_type(node), ReferenceType):
+                    origin = id(node)
+                    self.origins[origin] = node
+                    failing = self.combine('and', state.guard, state.values.get(key, self.unknown))
+                    failures.append(self.node('read', failing, origin))
+                    result = self.unknown
+                else:
+                    result = state.values.get(key, self.unknown)
             elif kind == NodeKind.FIELD_ACCESS:
                 if node.object.kind != NodeKind.IDENTIFIER or isinstance(self.node_type(node), ReferenceType):
                     reasons.add('selected or reference-valued field')
@@ -428,7 +435,7 @@ class ReadonlyRequirements:
         elif kind == NodeKind.RETURN:
             if node.value is not None:
                 self.expression(node.value, state, failures, reasons)
-                if isinstance(self.node_type(node.value), ReferenceType):
+                if isinstance(self.node_type(node.value), ReferenceType) and not getattr(node.value, "implicit_ref_read", False):
                     reasons.add('reference return')
             saved_defers = state.defers
             state.defers = []

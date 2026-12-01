@@ -1,22 +1,21 @@
 # Repository documentation
 
-The [project README](../README.md) and [release checklist](RELEASE.md) are the
-authoritative user-facing guides. Choose an entry point below; use
-[Status](STATUS.md) to distinguish implemented behavior from planned work.
+The [project README](../README.md) covers installation and CLI usage. The
+[release checklist](RELEASE.md) covers build and release commands.
 
 ## Use the language
 
 | Need | Document |
 | --- | --- |
-| Install A7 and use the CLI | [Project README](../README.md) |
 | Look up syntax and semantics | [Language specification](SPEC.md) |
-| See complete programs | [Examples](../examples/) |
+| Check what the compiler implements | [Status](STATUS.md) |
+| Browse runnable programs | [Examples](../examples/README.md) |
 | Understand an error | [Diagnostic catalog](ERROR_CATALOG.md) |
 | Check safety guarantees and gaps | [Safety contract](SAFETY_CONTRACT.md) |
 | Read release changes | [Changelog](CHANGELOG.md) |
 
-The specification includes planned features. Read its implementation limits
-alongside Status; an accepted example does not establish general safety.
+The specification includes planned features. Status records which features
+the compiler implements and what the checks cover.
 
 <a id="use-and-change-the-compiler"></a>
 
@@ -28,17 +27,20 @@ alongside Status; an accepted example does not establish general safety.
 | Follow repository working rules | [Agent/contributor instructions](../AGENTS.md) |
 | Run verification and package checks | [Release checklist](RELEASE.md) |
 | Understand the trust boundary | [Security policy](SECURITY.md) |
-| Maintain public documentation | [Documentation maintenance](../site/public/docs/project.md#documentation-maintenance) |
-| Style the site | [Design system](design-system.md) |
+| Maintain the public docs and exports | [Documentation maintenance](../site/public/docs/project.md#documentation-maintenance) |
+| Build or style the site | [Site README](../site/README.md), [design decisions](../site/docs/research-decisions.md) |
 
-<a id="read-the-public-docs"></a>
+The compiler lives in [`a7/`](../a7/), tests in [`test/`](../test/), and release
+and verification commands in [`scripts/`](../scripts/). See the
+[benchmark guide](../bench/README.md) for timing and host-specific pins.
 
-The [public docs index](../site/public/docs/index.md) organizes user guides.
-Its Markdown sources live in `site/public/docs/`. The
-[compact agent index](../site/public/llms.txt) and
-[full public corpus](../site/public/llms-full.txt) are generated from those pages;
-they do not include all repository research or PDFs. See
-[agent usage](../site/public/docs/agent-usage.md) for fetch paths.
+## Read the public docs
+
+The [public docs index](../site/public/docs/index.md) lists the guides in
+`site/public/docs/`. Those pages feed the [compact agent index](../site/public/llms.txt)
+and the [full public corpus](../site/public/llms-full.txt).
+[Agent usage](../site/public/docs/agent-usage.md) lists fetch commands and paths.
+The tables below index repository research and historical records.
 
 <a id="continue-safety-design-work"></a>
 
@@ -46,41 +48,43 @@ they do not include all repository research or PDFs. See
 
 ## Follow decisions and design work
 
-The [plan index](plan/README.md) maps current work, approvals, research and dated
-handoffs. [Status](STATUS.md) and the [delivery roadmap](plan/delivery-roadmap.md)
-own current todos. The [decision ledger](plan/decisions.md) records user choices;
-a research recommendation is not approval or evidence that a feature shipped.
-Use the [continuation prompt](plan/goal-prompt.md) to resume approved work.
+The [plan index](plan/README.md) maps work, approvals, and dated handoffs.
+[Status](STATUS.md) and the [delivery roadmap](plan/delivery-roadmap.md) track
+current todos. The [decision ledger](plan/decisions.md) records user approvals.
+The [continuation prompt](plan/goal-prompt.md) defines the approved scope for
+resuming compiler work.
 
-- [Safety research index](lang-safety/README.md): rationale, edge cases and
-  comparisons. Its [handoff](lang-safety/HANDOFF.md) and
-  [decision record](lang-safety/08-decisions.md) retain their historical context.
-- [Memory plan](plan/memory.md): proposed automatic-memory design.
-- [Plan research](plan/research/README.md): advisory studies and reviews.
-- [Language inspirations](inspirations.md): ideas from other languages, their
-  research records and A7 dispositions.
-- [Array programming proposal](design/array-programming.md): tensor and
-  accelerator sketches, not implemented syntax.
-- [Zig GPU research](research/2026-10-07-zig-gpu-support.md): versioned evidence,
-  including local compile-only observations.
+| Research or proposal | Scope |
+| --- | --- |
+| [Safety research](lang-safety/README.md) | Rationale, edge cases, and comparisons, with a historical [handoff](lang-safety/HANDOFF.md) and [decision record](lang-safety/08-decisions.md) |
+| [Memory plan](plan/memory.md) | Proposed automatic-memory design |
+| [Plan research](plan/research/README.md) | Advisory studies and reviews |
+| [Language inspirations](inspirations.md) | Ideas from other languages and their A7 dispositions |
+| [Array programming proposal](design/array-programming.md) | Proposed tensor and accelerator syntax |
+| [Learned compiler IR optimization](research/dl-ir-optimization-2026-10-04.md) | Research survey, with a [technical companion](research/dl-ir-methods-and-encodings-2026-10-04.md) on input encodings, rewrite search, and validation |
+| [Zig GPU research](research/2026-10-07-zig-gpu-support.md) | Toolchain evidence, including local compile-only observations |
 
 <a id="historical-reports-and-artifacts"></a>
 
 ## Find historical evidence
 
-The [audit index](audits/README.md),
-[archived V1 plan](plan/archive/v1-plan-before-2026-10-16.md) and
-[archive notes](archive/README.md) preserve dated work. Each record keeps its
-scope and verification limits. Historical passing checks do not override later
-counterexamples. [Error analysis](ERROR_ANALYSIS.md) describes an older
-36-example compiler state, not current verification.
+The [audit index](audits/README.md), [archived V1 plan](plan/archive/v1-plan-before-2026-10-16.md),
+and [archive notes](archive/README.md) preserve dated work and verification
+limits. [Error analysis](ERROR_ANALYSIS.md) describes the earlier 36-example
+compiler state. See [Status](STATUS.md) for current evidence.
+The [October site design record](design-system.md) preserves the earlier site's
+layout and typography.
 
 The [pointer syntax analysis](POINTER_SYNTAX_ANALYSIS.pdf) is historical design
-material. Its proposed reference operators are not current syntax; use the
-[specification](SPEC.md#35-reference-semantics) and
-[safety contract](SAFETY_CONTRACT.md#reference-surface). Six alternate renderings
-were removed with user approval on 2026-09-19 and remain in git history.
+material. The [specification](SPEC.md#35-reference-semantics) and
+[safety contract](SAFETY_CONTRACT.md#reference-surface) describe the current
+reference syntax. Six alternate renderings remain in Git history after the
+user approved their removal on 2026-09-19.
 
-Use `git log -- README.md docs site/public/docs site/public/llms.txt
-site/public/llms-full.txt` for changes over time. Preserve original dates,
-qualifications and sources when citing historical records.
+To trace documentation changes in Git, run:
+
+```bash
+git log -- README.md docs site/public/docs site/public/llms.txt site/public/llms-full.txt
+```
+
+Preserve original dates, qualifications, and sources when citing historical records.

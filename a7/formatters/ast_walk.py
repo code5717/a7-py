@@ -11,6 +11,7 @@ from typing import Any, Iterator, Optional, Tuple
 CHILD_FIELDS = (
     "declarations",
     "generic_params",
+    "where_clause",
     "parameters",
     "param_type",
     "return_type",
@@ -48,6 +49,7 @@ CHILD_FIELDS = (
     "patterns",
     "value",
     "elements",
+    "inline_type",
     "field_inits",
     "then_expr",
     "else_expr",

@@ -41,13 +41,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/zig"
           tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/zig-cache/local" "$RUNNER_TEMP/zig-cache/global"
+          echo "A7_ZIG_CACHE_DIR=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
+          echo "A7_TEST_ZIG_CACHE=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/zig/zig" version
 
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
+      - name: Verify release version
+        run: uv run python scripts/verify_release_version.py
+
+      - name: Validate mutation targets
+        run: uv run python scripts/mutation_harness.py --validate
+
+      - name: Verify source compile check
+        run: PYTHONPATH=. uv run python scripts/verify_sources_check.py
+
       - name: Run pytest
-        run: PYTHONPATH=. uv run pytest --tb=no -q
+        run: PYTHONPATH=. uv run pytest --tb=short -q -n 4
 
       - name: Audit Python dependencies
         run: |

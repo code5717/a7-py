@@ -21,7 +21,8 @@ from a7.types import (
     TypeSet, VoidType, UnknownType, NilType, NIL,
     BOOL, CHAR, STRING, I8, I16, I32, I64, U8, U16, U32, U64, F32, F64,
     USIZE,
-    VOID, UNKNOWN, NUMERIC, INTEGER, INTEGER_RANGES, INTEGER_BIT_WIDTHS, NUMERIC_TYPES, INTEGER_TYPES,
+    VOID, UNKNOWN, NUMERIC, INTEGER, INTEGER_RANGES, INTEGER_BIT_WIDTHS,
+    NUMERIC_TYPES, INTEGER_TYPES, UNSIGNED_TYPES,
     get_primitive_type, get_predefined_type_set
 )
 from a7.errors import SemanticError, TypeCheckError, TypeErrorType, SemanticErrorType, SourceSpan
@@ -116,12 +117,14 @@ class TypeCheckingPass:
         self._generic_calls: dict = {}
         self._deferred_array_initializers = set()
         self._generic_matches = {}
+        self._generic_unary_negations = {}
         self._deferred_match_patterns = {}
         self._deferred_match_ranges = {}
         self._generic_alias_bindings = {}
         self._generic_alias_calls = []
         self._bound_callback_values: Set[int] = set()
         self._generic_callback_arguments: dict = {}
+        self._immutable_slice_bindings: Set[int] = set()
         self._discarded_expression: Optional[ASTNode] = None
         self._consumed_stdlib_calls: Dict[int, ASTNode] = {}
 
@@ -160,12 +163,14 @@ class TypeCheckingPass:
         self._generic_calls = {}
         self._deferred_array_initializers = set()
         self._generic_matches = {}
+        self._generic_unary_negations = {}
         self._deferred_match_patterns = {}
         self._deferred_match_ranges = {}
         self._generic_alias_bindings = {}
         self._generic_alias_calls = []
         self._bound_callback_values = set()
         self._generic_callback_arguments = {}
+        self._immutable_slice_bindings = set()
 
         # Initializer accounts persist across revisits, including generic fits.
         work = [(program, None)]
@@ -283,6 +288,7 @@ class TypeCheckingPass:
                    for calls in self._generic_calls.values()
                    for call, target, mapping in calls]
         checked_matches = set()
+        checked_negations = set()
         visited_match_calls = set()
         while pending:
             target, mapping, ancestors = pending.pop()
@@ -298,6 +304,23 @@ class TypeCheckingPass:
                 if not unresolved and not self._has_unknown(concrete) and key not in checked_matches:
                     checked_matches.add(key)
                     self._check_instantiated_match(match, concrete, mapping)
+            for neg_node, operand_type in self._generic_unary_negations.get(id(target), ()):
+                concrete = self._substitute_generic(operand_type, mapping)
+                neg_key = (id(neg_node), concrete)
+                if (
+                    isinstance(concrete, PrimitiveType)
+                    and concrete in UNSIGNED_TYPES
+                    and neg_key not in checked_negations
+                ):
+                    checked_negations.add(neg_key)
+                    self.add_type_error(
+                        TypeErrorType.OPERATOR_TYPE_MISMATCH,
+                        neg_node.span,
+                        context=(
+                            f"Cannot negate unsigned type '{concrete}' in instantiation of "
+                            f"'{target.name}'; cast to a signed type first"
+                        ),
+                    )
             for call, nested, bindings in self._generic_calls.get(id(target), ()):
                 pending.append((nested, {name: self._substitute_generic(value, mapping)
                                          for name, value in bindings.items()}, ancestors | {id(target)}))
@@ -513,6 +536,7 @@ class TypeCheckingPass:
         error_type: SemanticErrorType,
         span: Optional[SourceSpan] = None,
         context: Optional[str] = None,
+        hint: Optional[str] = None,
     ) -> None:
         """Add a semantic error from the type checker."""
         error = SemanticError.from_type(
@@ -522,6 +546,8 @@ class TypeCheckingPass:
             source_lines=self.source_lines,
             context=context,
         )
+        if hint is not None:
+            error.hint = hint
         self.errors.append(error)
 
     def set_type(self, node: ASTNode, type_: Type) -> None:
@@ -751,6 +777,32 @@ class TypeCheckingPass:
         if symbol is None or symbol.node is not node:
             return
         generic_params = tuple(gp.name for gp in (node.generic_params or []) if gp.name)
+        if not generic_params:
+            discovered: List[str] = []
+            for field in node.fields or []:
+                if field.kind != NodeKind.FIELD or field.field_type is None:
+                    continue
+                stack: List[ASTNode] = [field.field_type]
+                while stack:
+                    cur = stack.pop()
+                    if cur.kind == NodeKind.TYPE_GENERIC and cur.name:
+                        discovered.append(cur.name)
+                    children: List[ASTNode] = []
+                    for attr in (
+                        "element_type", "target_type", "param_type", "return_type",
+                    ):
+                        child = getattr(cur, attr, None)
+                        if isinstance(child, ASTNode):
+                            children.append(child)
+                    for list_attr in ("generic_params", "parameter_types", "types"):
+                        items = getattr(cur, list_attr, None)
+                        if items:
+                            children.extend(item for item in items if isinstance(item, ASTNode))
+                    for sub_field in getattr(cur, "fields", None) or ():
+                        if isinstance(sub_field, ASTNode) and sub_field.field_type is not None:
+                            children.append(sub_field.field_type)
+                    stack.extend(reversed(children))
+            generic_params = tuple(dict.fromkeys(discovered))
         if node.kind == NodeKind.STRUCT:
             symbol.type = StructType(name=getattr(node, "module_identity_name", node.name), fields=(), generic_params=generic_params)
         else:
@@ -1106,7 +1158,11 @@ class TypeCheckingPass:
             self.add_type_error(TypeErrorType.UNDEFINED_TYPE, node.span, context=f"Type '{type_name}'")
             self._annotation_argument_results[id(node)] = False
             return False
-        if symbol.node is None or symbol.node.kind not in (NodeKind.STRUCT, NodeKind.UNION):
+        if symbol.node is not None and symbol.node.kind not in (NodeKind.STRUCT, NodeKind.UNION):
+            self._generic_argument_count_matches(type_name, (), type_args, node.span)
+            self._annotation_argument_results[id(node)] = False
+            return False
+        if symbol.node is None:
             return True
         # A declaration registered later in the file has no resolved type
         # yet; its declared parameter list gives the same order.
@@ -1708,6 +1764,13 @@ class TypeCheckingPass:
                     return UNKNOWN
                 if symbol.kind == SymbolKind.TYPE and symbol.node is not None and symbol.node.kind == NodeKind.TYPE_ALIAS:
                     yield ("alias", symbol.node)
+                if isinstance(symbol.type, (StructType, UnionType)) and symbol.type.generic_params:
+                    if id(node) not in self._annotation_argument_results:
+                        self._generic_argument_count_matches(
+                            type_name, tuple(symbol.type.generic_params), [], node.span
+                        )
+                        self._annotation_argument_results[id(node)] = False
+                    return UNKNOWN
                 return symbol.type
             else:
                 self.add_type_error(TypeErrorType.UNDEFINED_TYPE, node.span, context=f"Type '{type_name}'")
@@ -2006,6 +2069,14 @@ class TypeCheckingPass:
         symbol = self.symbols.lookup(const_name)
         if symbol:
             symbol.type = value_type
+        if (
+            isinstance(value_type, SliceType)
+            and node.value is not None
+            and self._is_immutable_slice(node.value)
+        ):
+            self._immutable_slice_bindings.add(id(node))
+            if symbol is not None and symbol.node is not None:
+                self._immutable_slice_bindings.add(id(symbol.node))
 
     def visit_var_decl(self, node: ASTNode) -> None:
         """Visit a variable declaration."""
@@ -2133,6 +2204,7 @@ class TypeCheckingPass:
         existing_symbol = self.symbols.lookup(var_name)
         if existing_symbol:
             existing_symbol.type = value_type
+            target_node = existing_symbol.node
         else:
             # Symbol wasn't defined by name resolution - define it now
             var_symbol = Symbol(
@@ -2143,6 +2215,15 @@ class TypeCheckingPass:
                 is_mutable=True
             )
             self.symbols.define(var_symbol)
+            target_node = node
+        if (
+            isinstance(value_type, SliceType)
+            and node.value is not None
+            and self._is_immutable_slice(node.value)
+        ):
+            self._immutable_slice_bindings.add(id(node))
+            if target_node is not None:
+                self._immutable_slice_bindings.add(id(target_node))
 
     def _finish_statement_region(self, region) -> None:
         kind, saved_facts = region
@@ -2179,6 +2260,8 @@ class TypeCheckingPass:
                     continue
                 if action == 'condition':
                     cond_type = self.visit_expression(nd)
+                    if self._scalar_ref_referent(cond_type) == BOOL:
+                        cond_type = self._mark_implicit_ref_read(nd, cond_type)
                     if not cond_type.equals(BOOL) and not isinstance(cond_type, UnknownType):
                         self.add_type_error(TypeErrorType.CONDITION_NOT_BOOL, nd.span, expected_type="bool", got_type=str(cond_type))
                     continue
@@ -2391,10 +2474,12 @@ class TypeCheckingPass:
             if node.kind in (NodeKind.VAR, NodeKind.CONST, NodeKind.PARAMETER):
                 owners[id(node)] = owner
                 if (node.kind in (NodeKind.VAR, NodeKind.CONST)
+                        and not (owner is None and node.kind == NodeKind.CONST)
                         and node.value is not None
                         and node.value.kind in (NodeKind.IDENTIFIER, NodeKind.FIELD_ACCESS)):
-                    # Function-local and file-scope immutable copies both qualify
-                    # when the copy chain stays analyzable.
+                    # Function-local copies and module-level var aliases qualify
+                    # when the copy chain stays analyzable; module constants
+                    # (`::`) do not infer generic origins.
                     declarations[id(node)] = node
             if node.kind in (NodeKind.IDENTIFIER, NodeKind.FIELD_ACCESS):
                 occurrences.append((node, owner))
@@ -2446,15 +2531,40 @@ class TypeCheckingPass:
             for identity in dependents.get(source, ()):
                 targets[identity] = targets[source]
                 ready.append(identity)
+        called_aliases = set()
         for call, owner, mapping in self._generic_alias_calls:
             binding = self._generic_alias_bindings.get(id(call.function))
             target = targets.get(id(binding[0])) if binding is not None else None
             if target is not None and owner is not None:
                 self._generic_calls.setdefault(id(owner), []).append((call, target, mapping))
+                called_aliases.add(id(binding[0]))
+
+        active_aliases = set(called_aliases)
+        alias_walk = deque(called_aliases)
+        while alias_walk:
+            identity = alias_walk.popleft()
+            decl = declarations.get(identity)
+            if decl is None or decl.value is None:
+                continue
+            binding = self._generic_alias_bindings.get(id(decl.value))
+            if binding is None:
+                continue
+            source_id = id(binding[0])
+            if source_id in declarations and source_id not in active_aliases:
+                active_aliases.add(source_id)
+                alias_walk.append(source_id)
 
         # Deferred array elements and match patterns require known callable origins.
-        # Escaping values cannot carry these checks.
-        eligible_uses = {id(declarations[identity].value) for identity in targets}
+        # Escaping values cannot carry these checks. Imported and file-scope aliases
+        # qualify only when actually invoked through an analyzable chain.
+        eligible_uses = set()
+        for identity in targets:
+            decl = declarations[identity]
+            if decl.value.kind == NodeKind.FIELD_ACCESS and identity not in active_aliases:
+                continue
+            if owners[identity] is None and identity not in active_aliases:
+                continue
+            eligible_uses.add(id(decl.value))
         eligible_uses.update(id(call.function) for calls in self._generic_calls.values()
                              for call, target, mapping in calls)
         callers = {}
@@ -2535,14 +2645,20 @@ class TypeCheckingPass:
         rhs_type = self.visit_expression(node.value) if node.value else UNKNOWN
         effective_lhs_type = lhs_type
 
+        op = getattr(node, "operator", None)
         if (
             isinstance(lhs_type, ReferenceType)
-            and not isinstance(rhs_type, (ReferenceType, NilType, UnknownType))
-            and (rhs_type.is_assignable_to(lhs_type.referent_type)
-                 or (isinstance(lhs_type.referent_type, PrimitiveType)
-                     and lhs_type.referent_type.is_numeric()
-                     and ((isinstance(rhs_type, PrimitiveType) and rhs_type.is_numeric())
-                          or self._is_untyped_numeric(node.value))))
+            and (
+                (not isinstance(rhs_type, (ReferenceType, NilType, UnknownType))
+                 and (rhs_type.is_assignable_to(lhs_type.referent_type)
+                      or (isinstance(lhs_type.referent_type, PrimitiveType)
+                          and lhs_type.referent_type.is_numeric()
+                          and ((isinstance(rhs_type, PrimitiveType) and rhs_type.is_numeric())
+                               or self._is_untyped_numeric(node.value)))))
+                or (op and op != AssignOp.ASSIGN
+                    and self._scalar_ref_referent(lhs_type) is not None
+                    and self._scalar_ref_referent(rhs_type) is not None)
+            )
         ):
             if node.target and self._is_lvalue_expression(node.target):
                 setattr(node, "implicit_deref_target", True)
@@ -2554,6 +2670,9 @@ class TypeCheckingPass:
                     got_type=str(lhs_type),
                     context="Assignment through a reference requires a named lvalue",
                 )
+
+        if op and op != AssignOp.ASSIGN and not isinstance(effective_lhs_type, ReferenceType):
+            rhs_type = self._mark_implicit_ref_read(node.value, rhs_type)
 
         # Mutability: the binding that stores the target must be writable.
         # A write through a reference lands in other storage and is exempt.
@@ -2573,7 +2692,6 @@ class TypeCheckingPass:
 
         # Compound assignment operator type checking
         # Assignment nodes store the operator in `operator`, not `op`.
-        op = getattr(node, "operator", None)
         if op and op != AssignOp.ASSIGN:
             arithmetic_ops = {AssignOp.ADD_ASSIGN, AssignOp.SUB_ASSIGN, AssignOp.MUL_ASSIGN, AssignOp.DIV_ASSIGN, AssignOp.MOD_ASSIGN}
             bool_bitwise_ops = {AssignOp.AND_ASSIGN, AssignOp.OR_ASSIGN, AssignOp.XOR_ASSIGN}
@@ -2593,8 +2711,7 @@ class TypeCheckingPass:
                         operands_ok = False
                         break
                     # Zig applies &, |, ^ to bool; those compound forms build
-                    # today and stay accepted. `char` has no arithmetic: it
-                    # takes cast(u8, c) first, the same as the binary operators.
+                    # today and stay accepted. `char` has no arithmetic.
                     if op in bool_bitwise_ops and operand_type.equals(BOOL):
                         continue
                     if op in arithmetic_ops:
@@ -2638,6 +2755,18 @@ class TypeCheckingPass:
             target = self.symbols.lookup(node.target.name or "")
             if target is not None:
                 self._bound_callback_values.add(id(target.node))
+        if (
+            isinstance(effective_lhs_type, SliceType)
+            and node.target is not None
+            and node.target.kind == NodeKind.IDENTIFIER
+            and node.value is not None
+        ):
+            target = self.symbols.lookup(node.target.name or "")
+            if target is not None and target.node is not None:
+                if self._is_immutable_slice(node.value):
+                    self._immutable_slice_bindings.add(id(target.node))
+                else:
+                    self._immutable_slice_bindings.discard(id(target.node))
 
     def visit_return_stmt(self, node: ASTNode) -> None:
         """Visit a return statement."""
@@ -2858,6 +2987,14 @@ class TypeCheckingPass:
                 self._silence_constants(node.left)
                 self._silence_constants(node.right)
                 return BOOL if op in _COMPARISON_OPS or op in {BinaryOp.AND, BinaryOp.OR} else UNKNOWN
+            if op in {BinaryOp.EQ, BinaryOp.NE}:
+                if not isinstance(left_type, (ReferenceType, NilType)):
+                    right_type = self._mark_implicit_ref_read(node.right, right_type)
+                elif not isinstance(right_type, (ReferenceType, NilType)):
+                    left_type = self._mark_implicit_ref_read(node.left, left_type)
+            else:
+                left_type = self._mark_implicit_ref_read(node.left, left_type)
+                right_type = self._mark_implicit_ref_read(node.right, right_type)
             left_exact = getattr(node.left, 'exact_constant', None)
             right_exact = getattr(node.right, 'exact_constant', None)
             numeric_ops = {BinaryOp.ADD, BinaryOp.SUB, BinaryOp.MUL, BinaryOp.DIV, BinaryOp.MOD,
@@ -2902,11 +3039,25 @@ class TypeCheckingPass:
                             context=self._operand_hint(operand_type, "Numeric"),
                         )
                         return UNKNOWN
-                # Preserve generic parameters for body type-checking before monomorphization.
-                if isinstance(left_type, GenericParamType):
-                    return left_type
-                if isinstance(right_type, GenericParamType):
-                    return right_type
+                # Preserve generic parameters for body type-checking before monomorphization,
+                # rejecting incompatible distinct generic parameters or typed concrete peers.
+                if isinstance(left_type, GenericParamType) or isinstance(right_type, GenericParamType):
+                    if left_type.equals(right_type):
+                        return left_type
+                    if isinstance(left_type, GenericParamType) and (
+                        right_exact is not None or self._is_untyped_numeric(node.right)
+                    ):
+                        return left_type
+                    if isinstance(right_type, GenericParamType) and (
+                        left_exact is not None or self._is_untyped_numeric(node.left)
+                    ):
+                        return right_type
+                    self.add_type_error(
+                        TypeErrorType.OPERATOR_TYPE_MISMATCH,
+                        node.span,
+                        context=f"{op.name.lower()} between {left_type} and {right_type}; use an explicit cast",
+                    )
+                    return UNKNOWN
                 # A literal takes its peer's type when representable. Otherwise use
                 # existing safe widening rules so recorded types match native values.
                 if isinstance(right_type, PrimitiveType) and self._integer_literal_value(node.left) is not None:
@@ -3001,6 +3152,8 @@ class TypeCheckingPass:
                 # The operand already has its error.
                 return BOOL if op == UnaryOp.NOT else UNKNOWN
 
+            operand_type = self._mark_implicit_ref_read(node.operand, operand_type)
+
             if op == UnaryOp.NEG:
                 if isinstance(operand_type, PrimitiveType) and operand_type.name in {'u8', 'u16', 'u32', 'u64', 'usize'}:
                     self.add_type_error(TypeErrorType.OPERATOR_TYPE_MISMATCH, node.span,
@@ -3010,6 +3163,24 @@ class TypeCheckingPass:
                     self.add_type_error(TypeErrorType.REQUIRES_NUMERIC_TYPE, node.span, got_type=str(operand_type),
                                         context=self._operand_hint(operand_type, "Numeric"))
                     return UNKNOWN
+                if isinstance(operand_type, GenericParamType) and operand_type.constraint is not None:
+                    if operand_type.constraint.types <= UNSIGNED_TYPES:
+                        self.add_type_error(
+                            TypeErrorType.OPERATOR_TYPE_MISMATCH,
+                            node.span,
+                            context=(
+                                f"Cannot negate unsigned generic type '{operand_type}'; "
+                                "cast to a signed type first"
+                            ),
+                        )
+                        return UNKNOWN
+                    if (
+                        operand_type.constraint.types & UNSIGNED_TYPES
+                        and self.context.current_function is not None
+                    ):
+                        self._generic_unary_negations.setdefault(
+                            id(self.context.current_function.node), []
+                        ).append((node, operand_type))
                 return operand_type
 
             elif op == UnaryOp.NOT:
@@ -3098,6 +3269,14 @@ class TypeCheckingPass:
                                         expected_type=str(expected),
                                         got_type=str(actual),
                                         context=f"io.{method_name} argument",
+                                    )
+                                elif canonical == "std.io.read_line" and self._is_immutable_slice(arg):
+                                    self.add_type_error(
+                                        TypeErrorType.ARGUMENT_TYPE_MISMATCH,
+                                        arg.span,
+                                        expected_type="mutable []u8",
+                                        got_type=str(actual),
+                                        context=f"io.{method_name} cannot write into a slice of an immutable array",
                                     )
                         if signature is not None:
                             self.set_type(callee, signature)
@@ -3400,6 +3579,14 @@ class TypeCheckingPass:
                         self.add_type_error(TypeErrorType.ARGUMENT_TYPE_MISMATCH, arg.span,
                                             expected_type=str(expected), got_type=str(actual),
                                             context=f"{hook.module}.{method_name} argument")
+                    elif canonical == "std.io.read_line" and self._is_immutable_slice(arg):
+                        self.add_type_error(
+                            TypeErrorType.ARGUMENT_TYPE_MISMATCH,
+                            arg.span,
+                            expected_type="mutable []u8",
+                            got_type=str(actual),
+                            context=f"{hook.module}.{method_name} cannot write into a slice of an immutable array",
+                        )
             self.set_type(function, signature)
             if signature.return_type is None and node is not self._discarded_expression:
                 self._consumed_stdlib_calls[id(node)] = node
@@ -3604,6 +3791,16 @@ class TypeCheckingPass:
                 )
                 return UNKNOWN
 
+            if obj_type.equals(STRING):
+                if field_name == "len":
+                    return USIZE
+                self.add_type_error(
+                    TypeErrorType.NO_SUCH_FIELD,
+                    node.span,
+                    context=f"String 'string' has no field '{field_name}'",
+                )
+                return UNKNOWN
+
             if isinstance(obj_type, StructType):
                 field = obj_type.get_field(field_name)
                 if field:
@@ -3669,6 +3866,7 @@ class TypeCheckingPass:
         elif action == 'visit_cast':
             node, = args
             source_type = (yield ('visit_expression', (node.expression,))) if node.expression is not None else UNKNOWN
+            source_type = self._mark_implicit_ref_read(node.expression, source_type)
             target_type = self.resolve_type_node(node.target_type)
             setattr(node, "cast_source_type", source_type)
             setattr(node, "cast_target_type", target_type)
@@ -3689,6 +3887,8 @@ class TypeCheckingPass:
             node, = args
             if node.condition:
                 cond_type = (yield ('visit_expression', (node.condition,)))
+                if self._scalar_ref_referent(cond_type) == BOOL:
+                    cond_type = self._mark_implicit_ref_read(node.condition, cond_type)
                 if not cond_type.equals(BOOL) and not isinstance(cond_type, UnknownType):
                     self.add_type_error(TypeErrorType.CONDITION_NOT_BOOL, node.condition.span, expected_type="bool", got_type=str(cond_type))
 
@@ -3715,6 +3915,10 @@ class TypeCheckingPass:
             else_untyped = self._is_untyped_numeric(node.else_expr)
             if then_untyped and else_untyped:
                 return F64 if then_type.equals(F64) or else_type.equals(F64) else I32
+            if then_untyped and self._scalar_ref_referent(else_type) is not None:
+                else_type = self._mark_implicit_ref_read(node.else_expr, else_type)
+            if else_untyped and self._scalar_ref_referent(then_type) is not None:
+                then_type = self._mark_implicit_ref_read(node.then_expr, then_type)
             if then_untyped and isinstance(else_type, PrimitiveType) and else_type.is_numeric():
                 self._fit_branch_constants(node.then_expr, else_type)
                 return else_type
@@ -4138,6 +4342,11 @@ class TypeCheckingPass:
                         )
                     else:
                         result_type = struct_type
+                elif struct_type.generic_params:
+                    self._generic_argument_count_matches(
+                        struct_type.name, tuple(struct_type.generic_params), [], node.span
+                    )
+                    return UNKNOWN
                 (yield ('_visit_union_init', (node, struct_type,)))
                 return result_type
 
@@ -4195,6 +4404,11 @@ class TypeCheckingPass:
                     )
                 else:
                     result_type = struct_type
+            elif struct_type.generic_params:
+                self._generic_argument_count_matches(
+                    struct_type.name, tuple(struct_type.generic_params), [], node.span
+                )
+                return UNKNOWN
 
             field_inits = node.field_inits or []
             declared_names = [field.name for field in struct_type.fields]
@@ -4334,6 +4548,21 @@ class TypeCheckingPass:
                 return (yield ('_check_array_initializer_assignable', (value_node, expected_type, span, context, deferred_initializer)))
             if self._has_unknown(actual_type):
                 return True
+            if (
+                value_node is not None
+                and not isinstance(expected_type, (ReferenceType, GenericParamType))
+                and value_node.kind not in {
+                    NodeKind.PATTERN_RANGE,
+                    NodeKind.PATTERN_IDENTIFIER,
+                    NodeKind.PATTERN_ENUM,
+                    NodeKind.PATTERN_WILDCARD,
+                    NodeKind.PATTERN_LITERAL,
+                }
+            ):
+                referent = self._scalar_ref_referent(actual_type)
+                if referent is not None and referent.is_assignable_to(expected_type):
+                    self._mark_implicit_ref_read(value_node, actual_type)
+                    return True
             if (value_node is not None and isinstance(expected_type, ArrayType)
                     and value_node.kind in {NodeKind.IF_EXPR, NodeKind.MATCH_EXPR}):
                 if value_node.kind == NodeKind.IF_EXPR:
@@ -4536,6 +4765,23 @@ class TypeCheckingPass:
             self.add_type_error(TypeErrorType.OPERATOR_TYPE_MISMATCH, span,
                                 context=f"Shift count must be non-negative and less than {width}")
 
+    def _scalar_ref_referent(self, type_: Optional[Type]) -> Optional[PrimitiveType]:
+        if (
+            isinstance(type_, ReferenceType)
+            and isinstance(type_.referent_type, PrimitiveType)
+            and type_.referent_type.name != "void"
+        ):
+            return type_.referent_type
+        return None
+
+    def _mark_implicit_ref_read(self, node: Optional[ASTNode], actual_type: Type) -> Type:
+        referent = self._scalar_ref_referent(actual_type)
+        if node is not None and referent is not None:
+            setattr(node, "implicit_ref_read", True)
+            setattr(node, "implicit_ref_read_type", referent)
+            return referent
+        return actual_type
+
     def _operand_hint(self, operand_type: Type, type_set: str) -> Optional[str]:
         """Name the fix for an operand an operator cannot take."""
         if isinstance(operand_type, GenericParamType):
@@ -4548,6 +4794,64 @@ class TypeCheckingPass:
         if operand_type.equals(CHAR):
             return "char is not a number; convert with cast(u8, c)"
         return None
+
+    def _is_immutable_slice(self, node: Optional[ASTNode]) -> bool:
+        """True when a slice expression originates from an immutable array or literal."""
+        if node is None:
+            return False
+        stack: List[ASTNode] = [node]
+        seen: Set[int] = set()
+        while stack:
+            current = stack.pop()
+            if current is None or id(current) in seen:
+                continue
+            seen.add(id(current))
+            if current.kind == NodeKind.IF_EXPR:
+                if current.then_expr is not None:
+                    stack.append(current.then_expr)
+                if current.else_expr is not None:
+                    stack.append(current.else_expr)
+                continue
+            if current.kind == NodeKind.MATCH_EXPR:
+                for case in current.cases or []:
+                    if getattr(case, "expression", None) is not None:
+                        stack.append(case.expression)
+                if isinstance(current.else_case, ASTNode):
+                    stack.append(current.else_case)
+                continue
+            if current.kind == NodeKind.ARRAY_INIT:
+                return True
+            if current.kind == NodeKind.SLICE:
+                if current.object is not None:
+                    obj_type = self.get_type(current.object)
+                    if isinstance(obj_type, (ArrayType, SliceType)):
+                        stack.append(current.object)
+                continue
+            if current.kind == NodeKind.IDENTIFIER:
+                symbol = self.symbols.resolved_uses.get(id(current)) or self.symbols.lookup(current.name or "")
+                if symbol is None:
+                    continue
+                is_param = symbol.node is not None and symbol.node.kind == NodeKind.PARAMETER
+                if (symbol.kind == SymbolKind.CONSTANT or is_param) and isinstance(symbol.type, ArrayType):
+                    return True
+                if symbol.node is not None and id(symbol.node) in self._immutable_slice_bindings:
+                    return True
+                continue
+            if current.kind == NodeKind.FIELD_ACCESS:
+                base = current
+                while base is not None and base.kind == NodeKind.FIELD_ACCESS:
+                    base = base.object
+                if base is not None and base.kind == NodeKind.IDENTIFIER:
+                    symbol = self.symbols.resolved_uses.get(id(base)) or self.symbols.lookup(base.name or "")
+                    is_param = symbol is not None and symbol.node is not None and symbol.node.kind == NodeKind.PARAMETER
+                    if (
+                        symbol is not None
+                        and (symbol.kind == SymbolKind.CONSTANT or is_param)
+                        and not isinstance(symbol.type, ReferenceType)
+                        and isinstance(self.get_type(current), ArrayType)
+                    ):
+                        return True
+        return False
 
     def _comparison_problem(self, left: Type, right: Type, *, ordering: bool) -> Optional[str]:
         """Say why two operand types cannot be compared, or None when they can.
@@ -5189,7 +5493,11 @@ class TypeCheckingPass:
         return self._expression_work('visit_match_expr', (node,))
 
     def _record_generic_match(self, node: ASTNode, expected: Type) -> None:
-        if isinstance(expected, GenericParamType) and self.context.current_function is not None:
+        if self.context.current_function is None:
+            return
+        generic_names: List[str] = []
+        self._collect_generic_type_names(expected, generic_names)
+        if isinstance(expected, GenericParamType) or generic_names:
             self._generic_matches.setdefault(id(self.context.current_function.node), []).append((node, expected))
 
     def _defer_match_value(self, pattern: ASTNode, actual: Type, expected: Type) -> bool:
@@ -5208,6 +5516,15 @@ class TypeCheckingPass:
         return True
 
     def _check_instantiated_match(self, match: ASTNode, expected: Type, mapping: dict) -> None:
+        union_type = self._scrutinee_tagged_union(expected)
+        if union_type is not None:
+            for case in match.cases or []:
+                for pattern in case.patterns or []:
+                    if pattern.kind != NodeKind.PATTERN_ENUM or not (pattern.name or ""):
+                        continue
+                    if (pattern.enum_type or "") not in ("", union_type.name):
+                        continue
+                    self._check_tagged_union_string_payload(pattern, union_type)
         copied_literals = []
         try:
             seen = {}
@@ -5520,6 +5837,28 @@ class TypeCheckingPass:
                 ),
             )
 
+    def _check_tagged_union_string_payload(self, pattern: ASTNode, union_type: UnionType) -> Type:
+        """Reject binding a tagged-union payload by value when it holds a string."""
+        field = union_type.get_field(pattern.variant or "")
+        payload = field.field_type if field is not None else UNKNOWN
+        binding = pattern.name or ""
+        if self._type_holds_string(payload):
+            self.add_semantic_error(
+                SemanticErrorType.INVALID_PATTERN,
+                pattern.span,
+                context=(
+                    f"case '.{pattern.variant}({binding})' binds a payload of type "
+                    f"'{payload}' by value, and that type holds a string; match "
+                    f"'.{pattern.variant}' without a binding, or use a payload "
+                    "type without strings"
+                ),
+                hint=(
+                    f"Match '.{pattern.variant}' without a payload binding "
+                    f"(for example 'case .{pattern.variant}:'), or use a payload type without strings"
+                ),
+            )
+        return payload
+
     def _define_match_capture_symbols(self, patterns: List[ASTNode], capture_type: Type) -> None:
         union_type = self._scrutinee_tagged_union(capture_type)
         if union_type is not None:
@@ -5528,20 +5867,8 @@ class TypeCheckingPass:
                     continue
                 if (pattern.enum_type or "") not in ("", union_type.name):
                     continue
-                field = union_type.get_field(pattern.variant or "")
-                payload = field.field_type if field is not None else UNKNOWN
+                payload = self._check_tagged_union_string_payload(pattern, union_type)
                 binding = pattern.name or ""
-                if self._type_holds_string(payload):
-                    self.add_semantic_error(
-                        SemanticErrorType.INVALID_PATTERN,
-                        pattern.span,
-                        context=(
-                            f"case '.{pattern.variant}({binding})' binds a payload of type "
-                            f"'{payload}' by value, and that type holds a string; match "
-                            f"'.{pattern.variant}' without a binding, or use a payload "
-                            "type without strings"
-                        ),
-                    )
                 existing = self.symbols.current_scope.lookup_local(binding)
                 if existing:
                     existing.type = payload
@@ -6382,8 +6709,18 @@ class TypeCheckingPass:
         span: Optional[SourceSpan],
     ) -> bool:
         """Report `Name(args)` whose argument count differs from Name's parameters."""
-        if not params or len(params) == len(type_args):
+        if len(params) == len(type_args):
             return True
+        if not params:
+            self.add_semantic_error(
+                SemanticErrorType.GENERIC_PARAM_MISMATCH,
+                span,
+                context=(
+                    f"{owner_name} is not generic and takes 0 generic argument(s), "
+                    f"got {len(type_args)}"
+                ),
+            )
+            return False
         listed = ", ".join(f"${name}" for name in params)
         self.add_semantic_error(
             SemanticErrorType.GENERIC_PARAM_MISMATCH,

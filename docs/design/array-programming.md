@@ -1,20 +1,20 @@
 # Array programming proposal
 
-Status: historical design proposal, not implemented syntax or an approval to
-implement these APIs. Moved from section 9 of [SPEC.md](../SPEC.md) on
-2026-10-07. The section below preserves that source text and its numbering.
-Its references to `docs/STATUS.md` use the repository-root path.
+Status: historical design proposal, not implemented syntax or API approval.
+Moved from section 9 of [SPEC.md](../SPEC.md) on 2026-10-07. Section 9 below
+preserves that source text and numbering; references to `docs/STATUS.md` use
+the repository-root path.
 
-The [decision ledger](../plan/decisions.md) governs approval. L8 permits
-accelerator interface design and L11 records tensor formats. They do not
-qualify hardware targets or approve every spelling below. Array broadcasting,
+The [decision ledger](../plan/decisions.md) governs approval. Decision L8
+permits accelerator interface design, and L11 records tensor formats. Neither
+qualifies hardware targets or approves every spelling below. Broadcasting,
 tensor operators, automatic differentiation, GPU movement, and the proposed
-annotations have no current language implementation. Fixed arrays and their
-supported operators remain in [the type reference](../SPEC.md#33-composite-types).
+annotations are not implemented. For current fixed arrays and operators, see
+[the type reference](../SPEC.md#33-composite-types).
 
-Examples below are design sketches. They may use invalid A7 syntax, unavailable
-functions, or types that the compiler does not provide. Check
-[current status](../STATUS.md) for implemented behavior.
+The code blocks below are design sketches. They may use invalid A7 syntax,
+missing functions, or types the compiler does not provide. See
+[Status](../STATUS.md) for current behavior.
 
 ## Preserved specification text
 
@@ -22,10 +22,10 @@ functions, or types that the compiler does not provide. Check
 
 ### 9.1 Multidimensional Arrays
 
-This section is a design target, not current implementation status. Tensor
-types, broadcasting, vectorized tensor operators, AI primitives, GPU movement,
-and performance annotations are not implemented yet. Current release status is
-tracked in `docs/STATUS.md`.
+This section is a design target, not implemented behavior. Tensor types,
+broadcasting, vectorized tensor operators, AI primitives, GPU movement, and
+performance annotations are not implemented yet. `docs/STATUS.md` tracks
+current release status.
 
 #### Tensor Types
 ```a7

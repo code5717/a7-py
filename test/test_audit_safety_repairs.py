@@ -54,7 +54,7 @@ def test_scope_exit_never_restores_stale_divisor(tmp_path, body):
 
 
 @pytest.mark.parametrize('profile', ['Debug', 'ReleaseFast'])
-def test_guarded_mutation_and_bounded_loop_run(tmp_path, profile):
+def test_guarded_mutation_and_bounded_loop_run(tmp_path, zig, zig_cache, profile):
     source = '''io :: import "std/io"
 zero :: fn(x: ref i32) { x = 0 }
 slice_get :: fn(s: []i32, i: usize) i32 {
@@ -79,7 +79,22 @@ main :: fn() {
     code, payload, output = compile_source(tmp_path, source)
     assert code == 0, payload
     binary = tmp_path / 'case'
-    built = subprocess.run(['zig', 'build-exe', str(output), '-O', profile, '-femit-bin=' + str(binary)], capture_output=True, text=True)
+    built = subprocess.run(
+        [
+            zig,
+            'build-exe',
+            str(output),
+            '-O',
+            profile,
+            '--cache-dir',
+            str(zig_cache / 'local'),
+            '--global-cache-dir',
+            str(zig_cache / 'global'),
+            '-femit-bin=' + str(binary),
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert built.returncode == 0, built.stderr
     ran = subprocess.run([str(binary)], capture_output=True, text=True)
     assert (ran.returncode, ran.stdout, ran.stderr) == (0, '20\n2\n3\n4\n4\n', '')

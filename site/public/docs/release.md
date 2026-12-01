@@ -9,87 +9,91 @@ order: 42
 # Release
 
 The [repository release checklist](https://github.com/code5717/a7-py/blob/master/docs/RELEASE.md)
-is authoritative. Run these commands from the `a7-py` repository root. Site
-commands use a subshell so subsequent commands remain in that root.
+is authoritative. Run these commands from the `a7-py` repository root; wrap
+site commands in subshells so your working directory stays at the root.
 
 ## Local gates
 
 ```bash
 ./run_release_checks.sh
-# Optional before creating a tag:
+# Before creating a tag, verify its version identity:
 ./run_release_checks.sh --tag v0.3.0
 ```
 
-This is the release workflow's command. It rejects tag/package/changelog
-mismatches before building. It runs the compiler gate, installed wheel and
-source-distribution native checks, docs checks, locked dependency audits and
-Bandit. It creates no tag or publication.
+`./run_release_checks.sh` runs the exact gate used by release CI. It checks
+tag, package, and changelog alignment before building, then runs the compiler
+gate, installed wheel and source-distribution checks, docs checks, pinned
+Python and Bun dependency audits, and Bandit. It never creates a tag or
+publishes packages.
 
-The compiler gate includes tokenizer, parser, semantic and codegen tests;
-example compile/build/run/output checks; debug and release artifacts; CLI
-error-stage checks; docs style; secrets; packaging and isolated installation.
-Installed programs must build and run under Zig Debug and ReleaseSafe. The source
-distribution must build its wheel outside the checkout and pass the same checks.
+The compiler gate covers release version and mutation target checks; Zig-free
+source compile checks (`verify_sources_check.py`); tokenizer, parser, semantic,
+and codegen tests; example E2E runs; debug, release, and fast native artifacts;
+the CLI error-stage matrix; docs style; secrets scanning; packaging; and
+clean-venv wheel and sdist installs (pass `--no-zig` or `--fast` to
+`./run_all_tests.sh` locally when Zig is absent). Installed binaries must build
+and run under Zig Debug and ReleaseSafe. On shared machines, bound workers and
+CPU affinity with `A7_PYTEST_WORKERS` (1..8) and `taskset` as shown in
+`docs/RELEASE.md`.
 
-Python auditing uses exported locked project requirements. A passing site build
-or dependency audit alone does not qualify the language or release.
+A passing site build or dependency audit alone does not qualify the compiler
+or V1 tracks.
 
 ## Debug and release artifacts
 
 ```bash
 uv run python scripts/build_examples.py --profile debug --backend zig --clean
 uv run python scripts/build_examples.py --profile release --backend zig --clean
+uv run python scripts/build_examples.py --profile fast --backend zig --clean
 ```
 
-The builders execute binaries and compare their output against
+Each builder runs the compiled binaries and compares stdout against
 `test/fixtures/golden_outputs/*.out`.
 
 | Profile | Generated source | Native binaries |
 | --- | --- | --- |
-| Debug | `build/debug/zig/src/` | `build/debug/zig/bin/` |
-| Release | `build/release/zig/src/` | `build/release/zig/bin/` |
+| Debug (`debug`) | `build/debug/zig/src/` | `build/debug/zig/bin/` |
+| Release (`release`) | `build/release/zig/src/` | `build/release/zig/bin/` |
+| Fast (`fast`) | `build/fast/zig/src/` | `build/fast/zig/bin/` |
 
 ## Docs gate
 
-After intentional Markdown edits, explicitly synchronize tracked exports:
+After intentional Markdown edits, synchronize tracked exports explicitly:
 
 ```bash
 (cd site && bun run sync:exports)
 ```
 
-Verify the resulting source and exports:
+Then validate docs style, types, coverage, tests, build, exports, and links:
 
 ```bash
-python3 scripts/check_docs_style.py
+uv run python scripts/check_docs_style.py
 (cd site && bun install --frozen-lockfile && bun run check)
 ```
 
-`bun run check:exports` detects stale exports. Ordinary `bun run build` does not
-rewrite them. `bun run check` includes lint, type checks, source-derived
-coverage checks, tests, build, export synchronization checks, and generated link
-checks. The docs workflow builds `site/dist` for
-GitHub Pages under `/a7-py/`.
+`bun run build` never rewrites tracked exports; `bun run check:exports` fails
+when exports are stale. The Pages workflow deploys `site/dist` under `/a7-py/`.
 
 ## Required archive files
 
-The docs archive must retain the existing public interfaces:
+The docs archive must include:
 
-- `dist/llms.txt` and `dist/llms-full.txt`.
-- `dist/docs/index.md` and every existing Markdown page.
-- `dist/docs/agent-usage.md`, `dist/docs/release.md`, and `dist/docs/status.md`.
-- Nested Markdown topics and `dist/docs/manifest.json`.
+- `dist/llms.txt` and `dist/llms-full.txt`
+- `dist/docs/index.md` and every public Markdown page
+- `dist/docs/agent-usage.md`, `dist/docs/release.md`, and `dist/docs/status.md`
+- Nested `dist/docs/language/*.md` files and `dist/docs/manifest.json`
 
-The manifest, search index, sitemap, HTML routes, and Markdown pages must agree
-before release. Fetch live Markdown without JavaScript after deployment.
+The manifest, search index, sitemap, HTML routes, and Markdown twins must match
+before release. Live Markdown endpoints must serve without JavaScript.
 
 ## Native artifacts
 
-Archive filenames carry the platform and toolchain, for example
-`a7-example-artifacts-linux-x86_64-zig0.17.1-release.tar.gz`.
-The release workflow derives the expected example count through
-`scripts/project_status.py` and verifies archive membership.
+Native artifact archives carry platform and toolchain tags, such as
+`a7-example-artifacts-linux-x86_64-zig0.17.1-release.tar.gz`. The release
+workflow reads the expected example count from `scripts/project_status.py` and
+verifies archive contents.
 
-Create and verify a local checksum manifest after assembling artifacts:
+Build and check a local checksum manifest after creating release archives:
 
 ```bash
 uv run python scripts/generate_release_manifest.py dist --output dist/SHA256SUMS
@@ -99,12 +103,12 @@ uv run python scripts/verify_archive_contents.py dist/a7-docs-site.tar.gz --requ
 
 ## Publishing requirements
 
-Move release notes from `Unreleased` into the intended version, confirm the
-package version, and pass the full release gate before tagging. A `v*` tag
-triggers the release workflow, which creates a draft GitHub release. Before
-publishing that draft, verify downloaded checksums and GitHub artifact
-attestations as described in the repository checklist. The workflow does not
-publish packages to a registry.
+Before tagging, move `Unreleased` notes into the target version in
+`docs/CHANGELOG.md`, verify `pyproject.toml`, remove stale `dist/` artifacts,
+and pass `./run_release_checks.sh`. Pushing a `v*` tag triggers the release
+workflow to create a draft GitHub release with attached artifacts. Verify
+downloaded checksums and GitHub artifact attestations before publishing the
+draft. The workflow does not publish to a package registry.
 
-Building this website locally does not deploy it or publish a compiler release.
-See [Project](/a7-py/docs/project.md) for contributor workflow and source authority.
+Building the site locally does not deploy it or publish a compiler release. See
+[Project](/a7-py/docs/project.md) for contributor workflow.

@@ -21,7 +21,7 @@ def test_call_note_names_actual_callee_source(tmp_path, imported):
     error = result.failure.details[0]
     assert error['file'] == str(tmp_path/'main.a7')
     assert (error['span']['start_line'], error['span']['start_column']) == (primary_line, 5)
-    note = f'callee use at line 5, column 37 in {callee}' if imported else 'callee use at line 5, column 37)'
+    note = f'callee use in {callee.name} at line 5, column 37)'
     assert note in error['message']
     assert not (tmp_path/'main-debug.zig').exists()
 
@@ -35,7 +35,7 @@ def test_executable_entry_note_names_imported_read(tmp_path):
     assert 'readonly executable entry field access' in error['message']
     assert error['file'] == str(tmp_path/'main.a7')
     assert error['span']['start_line'] == 2
-    assert f'callee use at line 2, column 55 in {tmp_path/"helper.a7"}' in error['message']
+    assert 'callee use in helper.a7 at line 2, column 55)' in error['message']
 
 
 @pytest.mark.parametrize('guarded', [False, True])

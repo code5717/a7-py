@@ -123,6 +123,7 @@ const outlineHeadings = [
 let outlineFrame = false;
 function updateOutline() {
   outlineFrame = false;
+  if (!outlineHeadings.length) return;
   const offset =
     document.querySelector(".topbar").getBoundingClientRect().height + 32;
   let current = outlineHeadings[0];
@@ -196,7 +197,7 @@ function highlight(element, text, terms) {
 }
 async function search() {
   const current = ++generation;
-  status.textContent = "Loading search index…";
+  status.textContent = "Loading…";
   results.replaceChildren();
   try {
     const items = await loadIndex();
@@ -227,8 +228,8 @@ async function search() {
     status.textContent = query
       ? ranked.length
         ? `${matches.length < ranked.length ? matches.length + " of " : ""}${ranked.length} ${ranked.length === 1 ? "result" : "results"}.`
-        : "No matching documentation. Try another word."
-      : "Browse documentation or type to search.";
+        : "No matching sections."
+      : "Showing page titles. Type to search sections.";
     for (const { item } of matches) {
       const li = document.createElement("li"),
         a = document.createElement("a"),
@@ -259,10 +260,10 @@ async function search() {
   } catch {
     if (current !== generation) return;
     status.textContent =
-      "Search could not load. Check your connection and retry, or use the documentation navigation.";
+      "Could not load search index. Retry or use the navigation menu.";
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "Retry search";
+    button.textContent = "Retry";
     button.onclick = search;
     const li = document.createElement("li");
     li.append(button);
@@ -271,6 +272,7 @@ async function search() {
 }
 if (dialog && typeof dialog.showModal === "function") {
   opener.hidden = false;
+  let searchTarget;
   function open() {
     dialog.showModal();
     input.focus();
@@ -280,8 +282,39 @@ if (dialog && typeof dialog.showModal === "function") {
   document
     .querySelector("[data-search-close]")
     .addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => opener.focus());
+  dialog.addEventListener("close", () => {
+    if (searchTarget) {
+      searchTarget.focus({ preventScroll: true });
+      searchTarget = undefined;
+    } else opener.focus();
+  });
+  results.addEventListener("click", (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const link = event.target.closest("a");
+    if (
+      !link?.hash ||
+      link.origin !== location.origin ||
+      link.pathname !== location.pathname ||
+      link.search !== location.search
+    )
+      return;
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    target.setAttribute("tabindex", "-1");
+    searchTarget = target;
+    // The link's default action scrolls to the heading and updates browser history.
+    dialog.close();
+  });
   dialog.addEventListener("click", (event) => {
+    if (event.detail === 0) return;
     if (event.target === dialog) {
       const r = dialog.getBoundingClientRect();
       if (
@@ -301,7 +334,6 @@ if (dialog && typeof dialog.showModal === "function") {
   });
   input.addEventListener("input", () => {
     clearTimeout(input._debounce);
-    status.textContent = "Typing…";
     input._debounce = setTimeout(search, 120);
   });
   dialog.addEventListener("keydown", (event) => {
@@ -313,6 +345,11 @@ if (dialog && typeof dialog.showModal === "function") {
       event.isComposing
     )
       return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+      return;
+    }
     const inInput = event.target === input;
     const inResults = results.contains(event.target);
     if (!inInput && !inResults) return;

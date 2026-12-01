@@ -322,6 +322,8 @@ def workflow(argv: list[str]) -> int:
         program_args = options[separator + 1:]
         options = options[:separator]
     args = parser.parse_args(options)
+    if getattr(args, "output", None) is not None and not args.output:
+        parser.error("--output must not be empty")
 
     compiler = A7Compiler(
         mode=CompileMode.PIPELINE,
@@ -364,7 +366,7 @@ def workflow(argv: list[str]) -> int:
     try:
         if command == "build":
             destination = Path(
-                args.output or (Path(args.file).stem + (".exe" if os.name == "nt" else ""))
+                args.output if args.output is not None else (Path(args.file).stem + (".exe" if os.name == "nt" else ""))
             ).absolute()
             if destination.suffix == ".a7" or native_output_conflict(
                 result.input_paths, destination
@@ -531,8 +533,10 @@ def main() -> None:
     mode = CompileMode(args.mode)
     output_format = OutputFormat(args.output_format)
 
-    if mode != CompileMode.COMPILE and args.output:
+    if mode != CompileMode.COMPILE and args.output is not None:
         parser.error("--output is only valid when --mode compile")
+    if args.output is not None and not args.output:
+        parser.error("--output must not be empty")
 
     if args.doc_out and mode not in {
         CompileMode.COMPILE,

@@ -7,6 +7,8 @@ before treating an old finding as open or resolved.
 
 | Date | Scope and entry point |
 | --- | --- |
+| 2026-11-12 | [Zig 0.17.1 upgrade verification](2026-11-12-zig-0.17.1-upgrade.md) |
+| 2026-11-12 | [Push checkpoint and earlier toolchain limits](2026-11-12-push-checks.md) |
 | 2026-10-07 | [Compiler repair qualification and snapshot boundaries](2026-10-07/qualification.md) |
 | 2026-10-04 | [Whole-repository audit, repair plan and stdlib proposal](2026-10-04/README.md) |
 | 2026-09-20 | [Core V1 implementation evidence](2026-09-20-core-v1/README.md) |

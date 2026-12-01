@@ -8,7 +8,7 @@ order: 20
 
 # Modules and visibility
 
-Each `.a7` file is a module. Supported file imports are resolved by the frontend and lowered into one combined Zig output file. This is not separate object linking or a package manager.
+Each `.a7` file is a module. The frontend resolves imports and lowers all loaded modules into a single Zig output file rather than linking separate object files or packages.
 
 ## Imports and aliases
 
@@ -18,40 +18,19 @@ math :: import "std/math"
 console :: import "std/io"
 ```
 
-An alias is local: `console.println(...)` calls the same virtual module as `io.println(...)`. `std/io` and `std/math`, along with their short `io` and `math` module names, are compiler-backed virtual modules.
+Import aliases are local to the declaring file: `console.println(...)` calls the same built-in `std/io` module as `io.println(...)`. Selected imports (`import "helper" { answer }`) bind specific public names from a file or stdlib module. `using import` is rejected at semantic exit 6.
 
-`Option(T)` and `Result(T, E)` are available without imports. Module operations
-and `io.IoErr` still require an explicit import in each file. Literal paths
-starting with `std/` select shipped modules; project replacements or unavailable
-reserved modules fail with exit 3. Explicit relative paths such as
-`./std/helper` keep ordinary file resolution and containment rules. Bundled
-implementation sources and their relative dependencies resolve inside the
-package's `a7/stdlib/sources/std` directory. They do not fall back to project
-files. This loader support adds no public module; `std/ascii` remains unavailable.
+`Option(T)` and `Result(T, E)` are in the prelude and need no import. Standard modules (`std/io`, `std/math`) and types like `io.IoErr` still require an explicit import in each file. Paths starting with `std/` always refer to built-in modules; unknown `std/` modules (such as `std/ascii`) fail at exit 3. Use `./std/...` to import a local directory named `std`.
 
-Local file aliases use forms such as `helper :: import "./helper"` or `helper :: import "subfolder/helper"`. Qualified calls, types, constants and struct literals use each file's own scope and emit into the same generated Zig source. Paths resolve relative to the importing file. A nested file may use `../utils`
-when the target stays inside the entry file's folder. Paths and symlinks that
-escape that folder are rejected. Directory fallback through `path/mod.a7`
-remains supported.
+Import local files relative to the importing file: `helper :: import "./helper"` or `helper :: import "subfolder/helper"` (with `path/mod.a7` directory fallback). Relative paths and symlinks cannot escape the entry file's directory. Importing the same canonical file twice in one file is an error, though separate files can share a cached module.
 
-Canonical real paths identify loaded file modules. Importing one file twice in
-the same importer is an error, including alternate relative spellings and
-symlinks. Different importing files can share one cached dependency.
-
-A local binding cannot reuse an import alias from its own file, including a
-stdlib alias. Parameters, loop bindings and match captures follow this rule;
-violations fail with semantic exit 6. Record fields and another file's aliases
-do not reserve local names.
+A local variable, parameter, loop binding, or match capture cannot shadow an import alias in the same file (semantic exit 6). Struct fields and other files' aliases do not conflict.
 
 ## Public and private declarations
 
-Top-level `_name` declarations are private to their file. Other ordinary
-top-level declarations are public; top-level `__name` declarations are reserved
-for the compiler. Local `__` names remain accepted. `pub` does not change these
-name-based visibility rules. Nominal types declared in different files retain
-distinct identities, even when they have the same name.
-Struct fields remain visible to importers; field `pub` has no access-control
-effect. See the [decision ledger](https://github.com/code5717/a7-py/blob/master/docs/plan/decisions.md).
+Visibility follows name prefixes (see [declarations](declarations.md#aliases-and-visibility)): top-level `_name` declarations are file-private, top-level `__name` names are compiler-reserved (local `__` names are allowed), and other top-level names are public. `pub` marks an export without changing prefix rules, and struct fields remain visible to importers. See [the decision ledger](https://github.com/code5717/a7-py/blob/master/docs/plan/decisions.md).
+
+Nominal types defined in different files stay distinct even if they share the same name.
 
 ```a7
 pub answer :: fn() i32 {
@@ -59,14 +38,9 @@ pub answer :: fn() i32 {
 }
 ```
 
-This declaration belongs in the imported module. The caller qualifies it through its own module alias.
-
 ## Imports stay local
 
-An import alias belongs to its declaring file. If `a.a7` imports `b`, a caller
-that imports `a` cannot use `a.b.value()`. Parsed forwarding fails with semantic
-exit 6 and a direct-import example. Import `b` in the caller or expose an
-ordinary public wrapper in `a.a7`:
+Imports are not re-exported automatically. If `a.a7` imports `b`, a file importing `a` cannot call `a.b.value()` (semantic exit 6). Either import `b` directly or expose a public wrapper in `a.a7`:
 
 ```a7
 // a.a7
@@ -80,27 +54,13 @@ a :: import "./a"
 main :: fn() { result := a.value() }
 ```
 
-These snippets assume `b.a7` defines `value :: fn() i32`. Ordinary struct fields
-remain accessible, including a field named `b`. Unsupported multi-dot type
-annotations and literals, such as `x:a.b.Box` and `a.b.Box{}`, already fail
-parsing with exit 5; the import-visibility rule does not extend that grammar.
-
-Operating-system errors during module path lookup, including overlong components
-and total paths,
-report a located `ImportError` at resolution exit 3. The diagnostic retains the
-filesystem failure and identifies the import site in the entry or dependency file.
+Multi-dot type annotations and struct literals such as `x: a.b.Box` or `a.b.Box{}` fail parsing with exit 5. Filesystem errors during import lookup (such as overlong paths) exit 3 with the OS error and import location.
 
 ## Status and restrictions
 
-Status: limited. Per-file scopes, underscore privacy, qualified types and
-struct literals, constant array lengths and module-owned generic bodies are
-implemented. Selected imports (`import "helper" { answer }`) bind public names
-from file modules and virtual stdlib modules. Hardlinks share module identity
-with symlinks. `using import` rejects at semantic exit 6 with alias-form
-guidance. Parameter, mutable, captured and aggregate generic-alias origins
-still have checking gaps.
+Status: limited. Per-file scopes, underscore privacy, qualified types and struct literals, selected imports, constant array lengths, and module-owned generic functions work. Parameter, mutable, captured, and aggregate generic-alias origins still have checking gaps.
 
-`std/string`, `std/mem`, and `std/collections` are planned. There is no current package registry. See the [standard library](../stdlib.md) for the actual registered operations.
+`std/string`, `std/mem`, and `std/collections` are planned, and there is no package registry. See [standard library](../stdlib.md) for registered operations.
 
 ## Evidence
 

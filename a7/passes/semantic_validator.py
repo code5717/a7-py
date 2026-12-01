@@ -11,7 +11,7 @@ from dataclasses import fields
 from typing import List, Optional, Set
 
 from a7.ast_nodes import ASTNode, NodeKind, LiteralKind
-from a7.symbol_table import SymbolTable
+from a7.symbol_table import SymbolTable, SymbolKind
 from a7.semantic_context import SemanticContext
 from a7.types import Type, ReferenceType, EnumType, UnionType, GenericInstanceType, FunctionType, UnknownType
 from a7.errors import SemanticError, SemanticErrorType, SourceSpan
@@ -66,6 +66,9 @@ class SemanticValidationPass:
         # type of each call through a function value. None matches any type.
         self._function_values: dict[str, Optional[Type]] = {}
         self._indirect_call_types: list[Optional[Type]] = []
+        self._node_to_fn_id: Optional[dict[int, str]] = None
+        self._top_level_fn_ids: dict[str, str] = {}
+        self._function_display_names: dict[str, str] = {}
         # Nested functions found by visit_statement; visit_program validates
         # each body after the enclosing function, with an empty loop stack.
         self._pending_nested_functions: list[ASTNode] = []
@@ -484,12 +487,14 @@ class SemanticValidationPass:
         """
         work = [program]
         validated: set[int] = set()
-        reported_top_level: set[str] = set()
+        reported_node_ids: set[int] = set()
         node_fields = fields(ASTNode)
         while work:
             node = work.pop()
             if node.kind == NodeKind.FUNCTION and id(node) not in validated:
-                self._validate_function_group({node.name: node})
+                reported = self._validate_function_group({node.name: node})
+                if node.name in reported:
+                    reported_node_ids.add(id(node))
                 validated.add(id(node))
             for field in node_fields:
                 value = getattr(node, field.name)
@@ -503,11 +508,12 @@ class SemanticValidationPass:
                     }
                     if functions:
                         reported = self._validate_function_group(functions)
-                        if node is program:
-                            reported_top_level = reported
+                        for name in reported:
+                            if name in functions:
+                                reported_node_ids.add(id(functions[name]))
                         validated.update(id(function) for function in functions.values())
                     work.extend(reversed(children))
-        self._validate_function_value_recursion(program, reported_top_level)
+        self._validate_function_value_recursion(program, reported_node_ids)
         if not self.discharge_ledger.rejected_of(DischargeKind.RECURSION_BAN):
             self.discharge_ledger.discharge(
                 DischargeKind.RECURSION_BAN,
@@ -515,69 +521,92 @@ class SemanticValidationPass:
                 subject=self.current_file,
             )
 
-    def _validate_function_value_recursion(self, program: ASTNode, reported: set[str]) -> None:
+    def _validate_function_value_recursion(self, program: ASTNode, reported_node_ids: set[int]) -> None:
         """Reject cycles that go through function values.
 
-        A function used as a value anywhere in the program (stored, passed,
-        returned, bound to a constant) may be the target of any call whose
-        callee is a function value of the same function type. The graph has
-        an edge to every such function from every function containing such
-        a call. The analysis does not track which value reaches which call,
-        so it rejects some programs that never recurse. A cycle already
-        reported by the direct and alias search is not reported again.
+        Every function in the program (top-level and nested) receives a unique
+        node ID in one unified graph. A function used as a value anywhere in
+        the program (stored, passed, returned, bound to a constant) may be the
+        target of any call whose callee is a function value of a matching
+        function type. A cycle already reported by the direct and alias search
+        is not reported again.
         """
-        functions = {
-            decl.name: decl for decl in (program.declarations or [])
-            if decl.kind == NodeKind.FUNCTION and decl.name
-        }
-        names = set(functions)
+        all_functions: list[tuple[str, ASTNode]] = []
+        node_to_id: dict[int, str] = {}
+        top_level_ids: dict[str, str] = {}
+        display_names: dict[str, str] = {}
+
+        for decl in program.declarations or []:
+            if decl.kind == NodeKind.FUNCTION and decl.name:
+                fn_id = decl.name if decl.name not in top_level_ids else f"{decl.name}#{len(all_functions)}"
+                top_level_ids.setdefault(decl.name, fn_id)
+                all_functions.append((fn_id, decl))
+                node_to_id[id(decl)] = fn_id
+                display_names[fn_id] = decl.name
+
+        node_fields = fields(ASTNode)
+        work = [program]
+        seen_nodes: set[int] = set()
+        while work:
+            current = work.pop()
+            if id(current) in seen_nodes:
+                continue
+            seen_nodes.add(id(current))
+            if current.kind == NodeKind.FUNCTION and current.name and id(current) not in node_to_id:
+                fn_id = f"{current.name}#{len(all_functions)}"
+                all_functions.append((fn_id, current))
+                node_to_id[id(current)] = fn_id
+                display_names[fn_id] = current.name
+            children: list[ASTNode] = []
+            for field in node_fields:
+                value = getattr(current, field.name)
+                if isinstance(value, ASTNode):
+                    children.append(value)
+                elif isinstance(value, list):
+                    children.extend(child for child in value if isinstance(child, ASTNode))
+            work.extend(reversed(children))
+
+        names = set(top_level_ids)
         self._function_param_call_positions = {}
         self._function_param_invocations = {}
-
         self._function_values = {}
-        for decl in program.declarations or []:
-            if decl.kind != NodeKind.FUNCTION:
-                self._collect_expression_calls(decl, names, {}, set())
+        self._node_to_fn_id = node_to_id
+        self._top_level_fn_ids = top_level_ids
+        self._function_display_names = display_names
+        try:
+            for decl in program.declarations or []:
+                if decl.kind != NodeKind.FUNCTION:
+                    self._collect_expression_calls(decl, names, {}, set())
 
-        direct: dict[str, set[str]] = {}
-        indirect: dict[str, list[Optional[Type]]] = {}
-        for name, function in functions.items():
-            self._indirect_call_types = []
-            calls: set[str] = set()
-            # A nested function's body counts as part of the enclosing
-            # top-level function. Its own name hides a top-level function of
-            # the same name, inside its body too.
-            work = [(function, set())]
-            while work:
-                current, hidden = work.pop()
-                calls |= self._collect_function_calls(current, names, hidden, track_aliases=False)
-                pending = [current.body] if current.body else []
-                while pending:
-                    node = pending.pop()
-                    if node.kind == NodeKind.FUNCTION:
-                        work.append((node, {node.name} & names))
-                    else:
-                        pending.extend(self._iter_child_nodes(node))
-            direct[name] = calls
-            indirect[name] = self._indirect_call_types
+            direct: dict[str, set[str]] = {}
+            indirect: dict[str, list[Optional[Type]]] = {}
+            for fn_id, function in all_functions:
+                self._indirect_call_types = []
+                direct[fn_id] = self._collect_function_calls(function, names, set(), track_aliases=False)
+                indirect[fn_id] = self._indirect_call_types
 
-        used_as_value = self._function_values
-        self._function_spans = {name: func.span for name, func in functions.items()}
-        self._function_graph = {
-            name: direct[name] | {
-                target for target, target_type in used_as_value.items()
-                if any(
-                    self._function_types_may_match(callee_type, target_type)
-                    for callee_type in indirect[name]
-                )
+            used_as_value = self._function_values
+            self._function_spans = {fn_id: func.span for fn_id, func in all_functions}
+            self._function_graph = {
+                fn_id: direct[fn_id] | {
+                    target for target, target_type in used_as_value.items()
+                    if any(
+                        self._function_types_may_match(callee_type, target_type)
+                        for callee_type in indirect[fn_id]
+                    )
+                }
+                for fn_id, _ in all_functions
             }
-            for name in functions
-        }
-        self._report_recursion_cycles(
-            list(functions),
-            reported,
-            " (a call through a function value may reach any function of that type used as a value)",
-        )
+            reported_ids = {node_to_id[nid] for nid in reported_node_ids if nid in node_to_id}
+            self._report_recursion_cycles(
+                [fn_id for fn_id, _ in all_functions],
+                reported_ids,
+                " (a call through a function value may reach any function of that type used as a value)",
+            )
+        finally:
+            self._node_to_fn_id = None
+            self._top_level_fn_ids = {}
+            self._function_display_names = {}
 
     def _function_types_may_match(self, callee_type: Optional[Type], function_type: Optional[Type]) -> bool:
         """Whether a call through a value of `callee_type` can reach the function.
@@ -598,6 +627,9 @@ class SemanticValidationPass:
         Returns the functions on a reported cycle. The dict is keyed by name:
         name resolution rejects two functions with one name in one scope.
         """
+        self._node_to_fn_id = None
+        self._top_level_fn_ids = {}
+        self._function_display_names = {}
         self._function_spans = {name: func.span for name, func in functions.items()}
         self._function_param_call_positions = {}
         self._function_param_invocations = {}
@@ -638,7 +670,8 @@ class SemanticValidationPass:
             if not path:
                 continue
             reported_nodes.update(path)
-            cycle = " -> ".join(path)
+            cycle = " -> ".join(self._function_display_names.get(member, member) for member in path)
+            display_subject = self._function_display_names.get(name, name)
             self.add_error(
                 SemanticErrorType.RECURSION_NOT_ALLOWED,
                 self._function_spans.get(name),
@@ -647,7 +680,7 @@ class SemanticValidationPass:
             self.discharge_ledger.reject(
                 DischargeKind.RECURSION_BAN,
                 f"Cycle: {cycle}{note}",
-                subject=name,
+                subject=display_subject,
                 span=self._function_spans.get(name),
             )
         return reported_nodes
@@ -741,7 +774,7 @@ class SemanticValidationPass:
             candidates = [callee for callee in callees if callee in reaches_start]
             if not candidates:
                 return None
-            current = min(candidates)
+            current = min(candidates, key=lambda candidate: (self._function_display_names.get(candidate, candidate), candidate))
             path.append(current)
             on_path.add(current)
 
@@ -943,46 +976,59 @@ class SemanticValidationPass:
                 continue
 
             if node.kind == NodeKind.CALL:
-                callee = self._direct_callee_name(node, function_aliases, shadowed)
-                if callee not in function_names:
-                    callee = self._named_function(node.function, function_names, shadowed)
-                if callee in function_names:
-                    named_callees.add(id(node.function))
-                    calls.add(callee)
-                    calls.update(
-                        self._collect_higher_order_argument_calls(
-                            callee,
-                            node.arguments or [],
-                            function_names,
-                            function_aliases,
-                            shadowed,
+                if self._node_to_fn_id is not None:
+                    callee = self._resolve_unified_function(node.function, shadowed)
+                    if callee is not None:
+                        named_callees.add(id(node.function))
+                        calls.add(callee)
+                else:
+                    callee = self._direct_callee_name(node, function_aliases, shadowed)
+                    if callee not in function_names:
+                        callee = self._named_function(node.function, function_names, shadowed)
+                    if callee in function_names:
+                        named_callees.add(id(node.function))
+                        calls.add(callee)
+                        calls.update(
+                            self._collect_higher_order_argument_calls(
+                                callee,
+                                node.arguments or [],
+                                function_names,
+                                function_aliases,
+                                shadowed,
+                            )
                         )
-                    )
-                elif node.function is not None:
-                    function = node.function
-                    receiver = function.object if function.kind == NodeKind.FIELD_ACCESS else None
-                    receiver_type = self.get_type(receiver) if receiver is not None else None
-                    # `alias.name(...)` that is not a file-module function is
-                    # a stdlib call such as io.println: no user function runs.
-                    # The alias has no type or the unknown type.
-                    stdlib_call = (
-                        receiver is not None
-                        and receiver.kind == NodeKind.IDENTIFIER
-                        and (receiver_type is None or isinstance(receiver_type, UnknownType))
-                    )
-                    if not stdlib_call:
-                        callee_type = self.get_type(function)
-                        # Reading an untagged union field can reinterpret a
-                        # function stored under another field's type.
-                        if not isinstance(callee_type, FunctionType) or isinstance(receiver_type, UnionType):
-                            callee_type = None
-                        self._indirect_call_types.append(callee_type)
+                        callee_resolved = True
+                    else:
+                        callee_resolved = False
+                if (self._node_to_fn_id is not None and callee is None) or (self._node_to_fn_id is None and not callee_resolved):
+                    if node.function is not None:
+                        function = node.function
+                        receiver = function.object if function.kind == NodeKind.FIELD_ACCESS else None
+                        receiver_type = self.get_type(receiver) if receiver is not None else None
+                        # `alias.name(...)` that is not a file-module function is
+                        # a stdlib call such as io.println: no user function runs.
+                        # The alias has no type or the unknown type.
+                        stdlib_call = (
+                            receiver is not None
+                            and receiver.kind == NodeKind.IDENTIFIER
+                            and (receiver_type is None or isinstance(receiver_type, UnknownType))
+                        )
+                        if not stdlib_call:
+                            callee_type = self.get_type(function)
+                            # Reading an untagged union field can reinterpret a
+                            # function stored under another field's type.
+                            if not isinstance(callee_type, FunctionType) or isinstance(receiver_type, UnionType):
+                                callee_type = None
+                            self._indirect_call_types.append(callee_type)
 
             if node.kind == NodeKind.FUNCTION:
                 continue
 
             if id(node) not in named_callees:
-                value = self._named_function(node, function_names, shadowed)
+                if self._node_to_fn_id is not None:
+                    value = self._resolve_unified_function(node, shadowed)
+                else:
+                    value = self._named_function(node, function_names, shadowed)
                 if value:
                     value_type = self.get_type(node)
                     self._function_values[value] = value_type if isinstance(value_type, FunctionType) else None
@@ -990,6 +1036,40 @@ class SemanticValidationPass:
             for child in self._iter_child_nodes(node):
                 stack.append(child)
         return calls
+
+    def _resolve_unified_function(
+        self,
+        node: Optional[ASTNode],
+        shadowed: set[str],
+    ) -> Optional[str]:
+        """Resolve an identifier or module field access to a unified function ID."""
+        if node is None or self._node_to_fn_id is None:
+            return None
+        resolved_uses = getattr(self.symbols, "resolved_uses", None) if self.symbols else None
+        if node.kind == NodeKind.IDENTIFIER:
+            if resolved_uses is not None and id(node) in resolved_uses:
+                symbol = resolved_uses[id(node)]
+                if symbol is not None and symbol.kind == SymbolKind.FUNCTION and symbol.node is not None:
+                    return self._node_to_fn_id.get(id(symbol.node))
+                return None
+            if node.name in self._top_level_fn_ids and node.name not in shadowed:
+                return self._top_level_fn_ids[node.name]
+            return None
+        if node.kind == NodeKind.FIELD_ACCESS:
+            if resolved_uses is not None and id(node) in resolved_uses:
+                symbol = resolved_uses[id(node)]
+                if symbol is not None and symbol.kind == SymbolKind.FUNCTION and symbol.node is not None:
+                    return self._node_to_fn_id.get(id(symbol.node))
+                return None
+            if (
+                node.field in self._top_level_fn_ids
+                and node.object is not None
+                and node.object.kind == NodeKind.IDENTIFIER
+                and self.get_type(node.object) is None
+                and isinstance(self.get_type(node), FunctionType)
+            ):
+                return self._top_level_fn_ids[node.field]
+        return None
 
     def _named_function(
         self,

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.zig
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 VERIFY_SCRIPT = PROJECT_ROOT / "scripts" / "verify_examples_e2e.py"

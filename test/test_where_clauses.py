@@ -18,43 +18,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from a7.tokens import Tokenizer
-from a7.parser import Parser
-from a7.passes.name_resolution import NameResolutionPass
-from a7.passes.type_checker import TypeCheckingPass
-from a7.passes.semantic_validator import SemanticValidationPass
 from a7.errors import CompilerError
-from conftest import expect_exit
+from conftest import (
+    expect_exit,
+    parse_program,
+    run_semantic_analysis_strict as run_semantic_analysis,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def parse_program(source: str):
-    tokenizer = Tokenizer(source)
-    tokens = tokenizer.tokenize()
-    parser = Parser(tokens)
-    return parser.parse()
-
-
-def run_semantic_analysis(source: str):
-    program = parse_program(source)
-
-    resolver = NameResolutionPass()
-    symbols = resolver.analyze(program, "<test>")
-    if resolver.errors:
-        raise resolver.errors[0]
-
-    type_checker = TypeCheckingPass(symbols)
-    node_types = type_checker.analyze(program, "<test>")
-    if type_checker.errors:
-        raise type_checker.errors[0]
-
-    validator = SemanticValidationPass(symbols, node_types)
-    validator.analyze(program, "<test>")
-    if validator.errors:
-        raise validator.errors[0]
-
-    return symbols, node_types
 
 
 def expect_success(source: str) -> bool:

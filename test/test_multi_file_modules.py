@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from test_zig_backend_runtime import build, compile_with_cli, run_piped, zig, zig_cache
+from conftest import build, compile_with_cli, run_piped
 
 
 ROOT = Path(__file__).resolve().parents[1]

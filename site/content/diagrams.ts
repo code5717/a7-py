@@ -5,25 +5,25 @@ export const diagrams: Record<
 > = {
   index: {
     pipeline: {
-      label: "A7 source to a native program. Zig is a separate toolchain.",
+      label: "A7 source to native binary",
       layout: "flow",
     },
   },
   compiler: {
     pipeline: {
-      label: "Compiler stages followed by the separate Zig build.",
+      label: "Compiler and Zig build stages",
       layout: "pipeline",
     },
   },
   "language/arrays-strings": {
     "array-storage": {
-      label: "A slice selects part of existing array storage.",
+      label: "Slice view over array storage",
       layout: "flow",
     },
   },
   "language/memory": {
     "reference-access": {
-      label: "A nil guard precedes access and allocation cleanup.",
+      label: "Nil guard before field access and cleanup",
       layout: "flow",
     },
   },

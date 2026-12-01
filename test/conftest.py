@@ -27,14 +27,14 @@ def low_recursion_limit() -> int:
 
 
 def has_zig() -> bool:
-    override = os.environ.get("A7_TEST_ZIG")
+    override = os.environ.get("A7_TEST_ZIG", "").strip()
     if override:
         return True
     return shutil.which("zig") is not None
 
 
 def zig_binary() -> str:
-    override = os.environ.get("A7_TEST_ZIG")
+    override = os.environ.get("A7_TEST_ZIG", "").strip()
     if override:
         return override
     found = shutil.which("zig")
@@ -55,7 +55,8 @@ def zig_version(binary: str) -> str:
 @pytest.fixture(scope="session")
 def zig() -> str:
     binary = zig_binary()
-    assert zig_version(binary) == "0.17.1", f"expected zig 0.17.1, got {zig_version(binary)}"
+    version = zig_version(binary)
+    assert version == "0.17.1", f"expected zig 0.17.1, got {version!r}"
     return binary
 
 
@@ -80,8 +81,8 @@ def shared_zig_cache():
         os.environ[_ZIG_CACHE_ENV] = root
         atexit.register(shutil.rmtree, root, ignore_errors=True)
     path = Path(root)
-    (path / "local").mkdir(exist_ok=True)
-    (path / "global").mkdir(exist_ok=True)
+    (path / "local").mkdir(parents=True, exist_ok=True)
+    (path / "global").mkdir(parents=True, exist_ok=True)
     return path
 
 
@@ -90,25 +91,12 @@ def pytest_configure(config):
     shared_zig_cache()
 
 
-# Native tests that reach Zig through the CLI or a script, not the fixture.
-_NATIVE_WITHOUT_FIXTURE = (
-    "test_examples_e2e.py::",
-    "test_cli_workflows.py::test_native_",
-    "test_audit_safety_repairs.py::test_guarded_mutation_and_bounded_loop_run",
-    "test_release_tooling.py::test_wheel_install_smoke_uses_built_artifact",
-)
-_SLOW = ("test_error_stage_matrix.py::test_shared_audit_matrix_matches_pytest_matrix",)
-
-
 def pytest_collection_modifyitems(items):
     # Fast loop: `pytest -m "not zig and not slow"`.
+    # Any test taking the `zig` fixture is marked `zig` automatically.
     for item in items:
-        if "zig" in getattr(item, "fixturenames", ()) or any(
-            part in item.nodeid for part in _NATIVE_WITHOUT_FIXTURE
-        ):
+        if "zig" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.zig)
-        if any(part in item.nodeid for part in _SLOW):
-            item.add_marker(pytest.mark.slow)
 
 
 @pytest.fixture(scope="session")
@@ -144,6 +132,43 @@ def run_semantic_analysis(source: str, filename: str = "test.a7"):
         "checker_errors": list(checker.errors),
         "validator_errors": list(validator.errors),
     }
+
+
+def run_semantic_analysis_strict(
+    source: str, filename: str = "<test>", *, include_safety: bool = False
+):
+    """Parse and run resolver, type checker, validator (and optionally safety)."""
+    from a7.passes.name_resolution import NameResolutionPass
+    from a7.passes.semantic_validator import SemanticValidationPass
+    from a7.passes.type_checker import TypeCheckingPass
+
+    program = parse_program(source)
+
+    resolver = NameResolutionPass()
+    symbols = resolver.analyze(program, filename)
+    if resolver.errors:
+        raise resolver.errors[0]
+
+    type_checker = TypeCheckingPass(symbols)
+    node_types = type_checker.analyze(program, filename)
+    if type_checker.errors:
+        raise type_checker.errors[0]
+
+    validator = SemanticValidationPass(symbols, node_types)
+    validator.analyze(program, filename)
+    if validator.errors:
+        raise validator.errors[0]
+
+    if include_safety:
+        from a7.passes import SafetyProofPass
+
+        safety = SafetyProofPass(symbols, node_types)
+        safety.analyze(program, filename)
+        if safety.errors:
+            raise safety.errors[0]
+        return program, symbols, node_types
+
+    return symbols, node_types
 
 
 # ---------------------------------------------------------------------------
@@ -242,3 +267,68 @@ def run_both_profiles(source: str, tmp_path, zig: str, **options) -> str:
 def run_all_profiles(source: str, tmp_path, zig: str, **options) -> str:
     """Build and run debug, release and fast; stdout must agree."""
     return _run_profiles(("debug", "release", "fast"), source, tmp_path, zig, **options)
+
+
+def compile_with_cli(tmp_path, source: str, *, name: str = "main"):
+    """Compile `source` through `main.py`, returning the emitted `.zig` Path."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    src = tmp_path / f"{name}.a7"
+    out = tmp_path / f"{name}.zig"
+    src.write_text(source, encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(root))
+    process = subprocess.run(
+        [sys.executable, str(root / "main.py"), str(src), "--output", str(out)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    return out
+
+
+def zig_build_exe(zig: str, zig_cache, tmp_path, output, profile: str = "Debug"):
+    """Build emitted Zig via `zig build-exe` using the shared cache."""
+    import subprocess
+
+    binary = tmp_path / f"program-{profile}"
+    process = subprocess.run(
+        [
+            zig,
+            "build-exe",
+            str(output),
+            "-O",
+            profile,
+            "--cache-dir",
+            str(zig_cache / "local"),
+            "--global-cache-dir",
+            str(zig_cache / "global"),
+            f"-femit-bin={binary}",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    return binary
+
+
+build = zig_build_exe
+
+
+def run_piped(binary, *, stdin: str = "", timeout: float = 60.0):
+    """Execute a built binary with piped stdio and assert exit 0."""
+    import subprocess
+
+    process = subprocess.run(
+        [str(binary)],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    return process.stdout, process.stderr

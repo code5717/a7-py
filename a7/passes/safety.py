@@ -33,6 +33,8 @@ from a7.types import (
     ArrayType,
     EnumType,
     FunctionType,
+    GenericInstanceType,
+    GenericParamType,
     INTEGER_RANGES,
     PrimitiveType,
     ReferenceType,
@@ -468,9 +470,11 @@ class SafetyProofPass:
         self.exact_effect_bodies: dict[str, ASTNode] = {}
         self.exact_effect_reasons: dict[str, set[str]] = {}
         self.function_deletes: dict[str, bool] = {}
+        self.function_types: dict[str, FunctionType] = {}
         self.function_field_writes: dict[str, dict[int, set[str]]] = {}
         self.function_parameter_deletes: dict[str, set[int]] = {}
         self.capture_call_effects: dict[int, set[str]] = {}
+        self.call_callable_targets: dict[int, Optional[frozenset[str]]] = {}
         self.mutable_boolean_captures: set[str] = set()
         self.borrowed_keys: set[str] = set()
         self.repeated_boolean_keys: set[str] = set()
@@ -492,6 +496,7 @@ class SafetyProofPass:
         self.function_deleted_globals: dict[str, set[str]] = {}
         self.symbol_types: dict[str, Type] = {}
         self.file_variables: set[str] = set()
+        self.tagged_union_names: set[str] = set()
         self.allocation_graph = AllocationGraph()
         self.allocation_conditions = AllocationConditions()
         self.allocation_places = {}
@@ -529,7 +534,10 @@ class SafetyProofPass:
         self.const_facts = {}
         self.current_stmt_span = None
         self.function_deletes = {}
+        self.function_types = {}
+        self.call_callable_targets = {}
         self.symbol_types = {}
+        self.tagged_union_names = set()
         self.allocation_graph = AllocationGraph()
         self.allocation_conditions = AllocationConditions()
         self.allocation_places = {}
@@ -924,12 +932,19 @@ class SafetyProofPass:
             declaration = declarations.pop()
             if declaration.kind == NodeKind.FUNCTION:
                 bodies[self._key(declaration)] = declaration
+            elif declaration.kind == NodeKind.UNION and getattr(declaration, "is_tagged", False) and declaration.name:
+                self.tagged_union_names.add(declaration.name)
             for value in vars(declaration).values():
                 if isinstance(value, ASTNode):
                     declarations.append(value)
                 elif isinstance(value, list):
                     declarations.extend(item for item in value if isinstance(item, ASTNode))
         self.function_field_writes = {name: {} for name in bodies}
+        self.function_types = {
+            name: typ
+            for name, decl in bodies.items()
+            if isinstance((typ := self._type(decl)), FunctionType)
+        }
         self.function_parameter_deletes = {name: set() for name in bodies}
         self.function_field_stores = {name: {} for name in bodies}
         self.function_returns = {name: (frozenset(), frozenset()) for name in bodies}
@@ -1006,6 +1021,7 @@ class SafetyProofPass:
                     del pending_copies[key]
                     changed = True
         call_values = self._captured_callable_targets(bodies, targets)
+        self.call_callable_targets = call_values
         self._build_scalar_borrow_effects(bodies, call_values)
         capture_effects = {name: keys & self.mutable_boolean_captures for name, keys in capture_own_effects.items()}
         changed = True
@@ -2141,6 +2157,55 @@ class SafetyProofPass:
                     return None
         return name
 
+    def _overlapping_field_paths(
+        self,
+        field: str,
+        affected_ids,
+        *,
+        exclude_key: Optional[str] = None,
+        symbol_map: Optional[dict[str, ValueFact]] = None,
+    ) -> list[str]:
+        if not field or not affected_ids:
+            return []
+        symbols = self.facts.by_symbol if symbol_map is None else symbol_map
+        suffix = "." + field
+        affected = self._condition_allocations(affected_ids)
+        if not affected:
+            return []
+        matches = []
+        for name, existing in symbols.items():
+            if not isinstance(name, str) or name == exclude_key:
+                continue
+            if not name.endswith(suffix) or name.startswith("@allocation:"):
+                continue
+            held = self._condition_allocations(existing.allocations | existing.selected_allocations)
+            if held and self._origin_intersection(held, affected):
+                matches.append(name)
+        return matches
+
+    def _sync_overlapping_field_aliases(
+        self,
+        field: str,
+        affected_ids,
+        fact: ValueFact,
+        *,
+        exclude_key: Optional[str] = None,
+        symbol_map: Optional[dict[str, ValueFact]] = None,
+    ) -> None:
+        symbols = self.facts.by_symbol if symbol_map is None else symbol_map
+        for name in self._overlapping_field_paths(
+            field, affected_ids, exclude_key=exclude_key, symbol_map=symbols
+        ):
+            existing = symbols[name]
+            joined = self._join_facts({"value": existing}, {"value": fact})["value"]
+            symbols[name] = replace(
+                existing,
+                non_nil=joined.non_nil,
+                maybe_nil=joined.maybe_nil or not joined.non_nil,
+                allocations=joined.allocations,
+                selected_allocations=joined.selected_allocations,
+            )
+
     def _apply_legacy_reference_effects(self, node: ASTNode, index: int, arg: ASTNode, fact: ValueFact) -> None:
         key = self._place_key(arg)
         callee = node.function
@@ -2151,8 +2216,15 @@ class SafetyProofPass:
             for path in (writes.get(index, set()) if writes is not None else {""}):
                 for prefix in prefixes:
                     target = prefix + ("." + path if path else "")
-                    self._forget_names({name for name in self.facts.by_symbol
-                                        if (path and name == target) or name.startswith(target + ".")})
+                    to_forget = {name for name in self.facts.by_symbol
+                                 if (path and name == target) or name.startswith(target + ".")}
+                    if path:
+                        field_name = path.rsplit(".", 1)[-1]
+                        target_fact = self.facts.symbol(target)
+                        affected = (target_fact.allocations | target_fact.selected_allocations
+                                    | self._field_allocations(target))
+                        to_forget.update(self._overlapping_field_paths(field_name, affected, exclude_key=target))
+                    self._forget_names(to_forget)
         function_type = self._type(node.function)
         reference_parameter = isinstance(function_type, FunctionType) and index < len(function_type.param_types) and isinstance(function_type.param_types[index], ReferenceType)
         direct = callee and callee.kind == NodeKind.IDENTIFIER and self.function_direct_deletes.get(self._key(callee), False)
@@ -2273,31 +2345,20 @@ class SafetyProofPass:
                     storage[key] = fact
                     self._clear_moved_slot(key, moved)
                     field = key.rsplit(".", 1)[-1] if isinstance(key, str) and "." in key else None
-                    if (isinstance(key, str) and key.startswith("@allocation:") and field and previous_ids
-                            and previous_ids != (fact.allocations | fact.selected_allocations)):
-                        suffix = "." + field
-                        for name, existing in list(storage.items()):
-                            if not isinstance(name, str) or name == key or not name.endswith(suffix):
-                                continue
-                            if name.startswith("@allocation:"):
-                                continue
-                            held = existing.allocations | existing.selected_allocations
-                            if not (held & previous_ids):
-                                continue
-                            storage[name] = replace(
-                                existing,
-                                non_nil=fact.non_nil,
-                                maybe_nil=fact.maybe_nil or not fact.non_nil,
-                                allocations=fact.allocations,
-                                selected_allocations=fact.selected_allocations,
+                    if isinstance(key, str) and key.startswith("@allocation:") and field:
+                        affected_ids = previous_ids | self._field_allocations(key)
+                        if affected_ids != (fact.allocations | fact.selected_allocations):
+                            self._sync_overlapping_field_aliases(
+                                field, affected_ids, fact, exclude_key=key, symbol_map=storage
                             )
                     continue
                 if action == "delete":
                     fact = values.get(id(node.expression), ValueFact())
-                    self._move_allocations(fact.allocations, moved)
+                    affected = fact.allocations | fact.selected_allocations
+                    self._move_allocations(affected, moved)
                     key = places.get(id(node.expression))
                     if key:
-                        self._mark_moved_slot(key, fact.allocations, moved)
+                        self._mark_moved_slot(key, affected, moved)
                     continue
                 if action == "expr":
                     if node is None:
@@ -2820,9 +2881,16 @@ class SafetyProofPass:
                         translated_globals[destination] = self._origin_set(translated)
                 flow.aliases.update(translated_globals)
                 flow.aliases[f"@call:{id(node)}"] = self._origin_set(translated_returns)
-                for index in self.function_parameter_deletes.get(name, set()):
-                    if index < len(captured):
-                        flow.deleted.update(origin for origin, exact in captured[index][0] if exact)
+                name_key = name
+                if name_key in self.function_parameter_deletes:
+                    for index in self.function_parameter_deletes[name_key]:
+                        if index < len(captured):
+                            flow.deleted.update(origin for origin, exact in captured[index][0] if exact)
+                elif not field_places and not getattr(node, "stdlib_canonical", None):
+                    for index, argument in enumerate(node.arguments or []):
+                        if index < len(captured) and isinstance(self._type(argument), ReferenceType):
+                            if self._unknown_callee_may_delete_param(node, index):
+                                flow.deleted.update(origin for origin, exact in captured[index][0] if exact)
                 for index, (origins, key) in enumerate(captured):
                     for path in summary.get(index, set()) if summary is not None else {""}:
                         value = stores.get((index, path), frozenset({(-1, True)}))
@@ -3118,6 +3186,18 @@ class SafetyProofPass:
             fact = self._visit_expr(node.value)
             if node.name:
                 self.facts.set_symbol(node.name, fact)
+
+    def _unknown_callee_may_delete_param(self, call_node: ASTNode, index: int) -> bool:
+        if getattr(call_node, "stdlib_canonical", None):
+            return False
+        callee_type = self._type(call_node.function)
+        for fn_name, deleted_indices in self.function_parameter_deletes.items():
+            if index not in deleted_indices:
+                continue
+            fn_type = self.function_types.get(fn_name)
+            if not isinstance(callee_type, FunctionType) or fn_type is None or callee_type.equals(fn_type):
+                return True
+        return False
 
     def _calls_deleting_function(self, call: ASTNode) -> bool:
         """True unless the declaration-bound callee is known not to delete."""
@@ -3528,25 +3608,10 @@ class SafetyProofPass:
         # Independent by-value struct copies that hold the same reference keep
         # separate field slots and must not be rewritten.
         field = key.rsplit(".", 1)[-1] if "." in key else None
-        if (key.startswith("@allocation:") and field and previous_ids
-                and previous_ids != (fact.allocations | fact.selected_allocations)):
-            suffix = "." + field
-            for name, existing in list(self.facts.by_symbol.items()):
-                if name == key or not name.endswith(suffix) or name.startswith("@allocation:"):
-                    continue
-                held = existing.allocations | existing.selected_allocations
-                if not (held & previous_ids):
-                    continue
-                self.facts.set_symbol(
-                    name,
-                    replace(
-                        existing,
-                        non_nil=fact.non_nil,
-                        maybe_nil=fact.maybe_nil or not fact.non_nil,
-                        allocations=fact.allocations,
-                        selected_allocations=fact.selected_allocations,
-                    ),
-                )
+        if key.startswith("@allocation:") and field:
+            affected_ids = previous_ids | self._field_allocations(key)
+            if affected_ids != (fact.allocations | fact.selected_allocations):
+                self._sync_overlapping_field_aliases(field, affected_ids, fact, exclude_key=key)
 
     def _slot_moved(self, key, moved=None):
         moved = self.moved_symbols if moved is None else moved
@@ -3601,8 +3666,9 @@ class SafetyProofPass:
 
     def _delete_place(self, key: str) -> None:
         fact = self.facts.symbol(key)
-        self._move_allocations(fact.allocations)
-        self._mark_moved_slot(key, self.facts.symbol(key).allocations)
+        affected = fact.allocations | fact.selected_allocations
+        self._move_allocations(affected)
+        self._mark_moved_slot(key, affected)
 
     def _check_reference_alive(self, node: ASTNode, fact: ValueFact, key: Optional[str]) -> None:
         if self._slot_moved(key) or self._allocations_moved(fact.allocations | fact.selected_allocations):
@@ -3707,6 +3773,7 @@ class SafetyProofPass:
                     # Prove bounds without reading the old element identity.
                     target_fact = self._visit_expr(node.target.object)
                     idx_fact = self._visit_expr(node.target.index)
+                    target_fact = self._refresh_object_fact(node.target.object, target_fact)
                     self._prove_index(node.target, target_fact, idx_fact)
                 else:
                     target_fact = self._visit_expr(node.target)
@@ -3761,15 +3828,50 @@ class SafetyProofPass:
                     if (isinstance(self._type(node.target.object), ReferenceType)
                             and self._allocation_count(object_fact.allocations) > 1
                             and node.target.field):
+                        affected_ids = set()
+                        owners = self._condition_allocations(object_fact.allocations)
                         for prefix in self._allocation_prefixes(object_fact.allocations):
+                            parent = self.allocation_places[prefix]
+                            active = 0
+                            for owner in owners:
+                                if self.allocation_graph.combine('intersection', owner.root, parent):
+                                    active = self.allocation_conditions.combine('or', active, owner.condition)
+                            inactive = (
+                                1
+                                if active == 1
+                                else self.allocation_conditions.combine('xor', active, 1)
+                            )
                             place = prefix + "." + node.target.field
                             old = self.facts.symbol(place)
+                            affected_ids.update(self._condition_allocations(
+                                old.allocations | old.selected_allocations | self._field_allocations(place),
+                                active,
+                            ))
                             joined = self._join_facts({"value": old}, {"value": rhs})["value"]
+                            conditioned_allocs = (
+                                self._condition_allocations(old.allocations, inactive)
+                                | self._condition_allocations(rhs.allocations, active)
+                            )
+                            conditioned_selected = (
+                                self._condition_allocations(old.selected_allocations, inactive)
+                                | self._condition_allocations(rhs.selected_allocations, active)
+                            )
+                            joined = replace(
+                                joined,
+                                allocations=conditioned_allocs,
+                                selected_allocations=conditioned_selected,
+                            )
                             if isinstance(self._type(node.value), ReferenceType) or joined.maybe_nil:
                                 self.facts.set_symbol(place, joined)
                             else:
                                 self.facts.set_symbol(place, ValueFact())
                             self._clear_moved_slot(place)
+                        self._sync_overlapping_field_aliases(
+                            node.target.field,
+                            affected_ids,
+                            rhs if isinstance(self._type(node.value), ReferenceType) or rhs.maybe_nil else ValueFact(),
+                            exclude_key=key,
+                        )
                 elif node.target.kind == NodeKind.INDEX and node.operator == AssignOp.ASSIGN:
                     # Plain ASSIGN already visited object/index above.
                     key = self._place_key(node.target, exact_indices=True, current_indices=True)
@@ -3804,16 +3906,10 @@ class SafetyProofPass:
                                             next_prefixes.add(prefix + "." + cell)
                             prefixes = next_prefixes
                         for name in list(self.facts.by_symbol):
-                            if not any(name == prefix or name.startswith(prefix + ".") for prefix in prefixes):
-                                continue
-                            self._invalidate_length_relations(name)
-                            old = self.facts.symbol(name)
-                            joined = self._join_facts({"value": old}, {"value": rhs})["value"]
-                            if isinstance(self._type(node.value), ReferenceType) or rhs.maybe_nil:
-                                self.facts.set_symbol(name, joined)
-                            else:
-                                self.facts.set_symbol(name, ValueFact(maybe_nil=True))
-                            self._clear_moved_slot(name)
+                            if any(name == prefix or name.startswith(prefix + ".") for prefix in prefixes):
+                                self._invalidate_length_relations(name)
+                                self.facts.by_symbol.pop(name)
+                                self._clear_moved_slot(name)
                 elif node.target.kind == NodeKind.INDEX:
                     if node.operator != AssignOp.ASSIGN:
                         self._visit_expr(node.target)
@@ -3999,7 +4095,15 @@ class SafetyProofPass:
                 self._clear_moved_slot(key)
             self.moved_symbols.update(exit_live[1])
         elif node.kind == NodeKind.MATCH:
-            self._visit_expr(node.expression)
+            scrutinee_fact = self._visit_expr(node.expression)
+            if self._match_dereferences_ref(node):
+                self._prove_ref_non_nil_for_node(
+                    node,
+                    scrutinee_fact,
+                    self._type(node.expression),
+                    "reference must be proven non-nil before match",
+                    node.expression,
+                )
             saved = self.facts.copy_symbols()
             moved = set(self.moved_symbols)
             joined = dict(saved)  # A non-exhaustive match can execute no arm.
@@ -4239,10 +4343,17 @@ class SafetyProofPass:
                     if key in dead_globals or self._allocations_moved(self.facts.symbol(key).allocations):
                         self._mark_moved_slot(key, self.facts.symbol(key).allocations)
                 continue
+            if action == "recheck_args":
+                captured, recheck_items = context
+                for index, arg, key in recheck_items:
+                    if isinstance(self._type(arg), ReferenceType) and not getattr(arg, "implicit_ref_read", False):
+                        self._check_reference_alive(arg, captured[index][0], key)
+                continue
             if action == "call_start":
                 exact_name = self._exact_call_name(node)
                 captured = []
                 scalar_captures = []
+                recheck_items = []
                 global_values = {}
                 callee = node.function
                 name = self._key(callee) if callee and callee.kind == NodeKind.IDENTIFIER else None
@@ -4256,14 +4367,15 @@ class SafetyProofPass:
                 function_type = self._type(node.function)
                 if not exact_name and not getattr(node, "stdlib_canonical", None):
                     pending.append(("global_effects", node, (name, captured, global_values)))
+                pending.append(("recheck_args", node, (captured, recheck_items)))
                 pending.append(("readonly_requirements", node, (name, scalar_captures, captured)))
                 pending.append(("capture_globals", node, global_values))
                 for i, arg in reversed(list(enumerate(node.arguments or []))):
-                    pending.append(("call_arg", node, (i, arg, borrowed, function_type, exact_name, captured, scalar_captures)))
+                    pending.append(("call_arg", node, (i, arg, borrowed, function_type, exact_name, captured, scalar_captures, recheck_items)))
                     pending.append(("visit", arg, None))
                 continue
             if action == "call_arg":
-                i, arg, borrowed, function_type, exact_name, captured, scalar_captures = context
+                i, arg, borrowed, function_type, exact_name, captured, scalar_captures, recheck_items = context
                 scalar = None
                 if arg.kind == NodeKind.LITERAL:
                     if arg.literal_kind == LiteralKind.NIL:
@@ -4280,6 +4392,7 @@ class SafetyProofPass:
                     scalar = self.facts.node(arg).boolean
                 scalar_captures.append(scalar)
                 fact = self.facts.node(arg)
+                place_key = self._place_key(arg, exact_indices=True, current_indices=True)
                 captured.append((replace(fact, non_nil=True) if i in borrowed else fact, self._place_key(arg) if i in borrowed else None))
                 if i in borrowed and isinstance(self._type(arg), ArrayType):
                     container = arg
@@ -4290,10 +4403,52 @@ class SafetyProofPass:
                     if key:
                         self.escaped_arrays.add(key)
                         self._forget_names({name for name in self.facts.by_symbol if name.startswith(key + ".[")})
-                if not exact_name:
+                is_ref_parameter = isinstance(function_type, FunctionType) and i < len(function_type.param_types) and isinstance(function_type.param_types[i], ReferenceType)
+                callee = node.function
+                callee_name = self._key(callee) if callee and callee.kind == NodeKind.IDENTIFIER else None
+                direct_delete = callee_name is not None and self.function_direct_deletes.get(callee_name, False)
+                moved_by_own_legacy_effect = (
+                    not exact_name
+                    and isinstance(self._type(arg), ReferenceType)
+                    and is_ref_parameter
+                    and self._calls_deleting_function(node)
+                    and not direct_delete
+                )
+                if isinstance(self._type(arg), ReferenceType) and not getattr(arg, "implicit_ref_read", False) and not moved_by_own_legacy_effect:
+                    recheck_items.append((i, arg, place_key))
+                if not exact_name and not getattr(arg, "implicit_ref_read", False):
                     self._apply_legacy_reference_effects(node, i, arg, self.facts.node(arg))
                 arg_fact = self.facts.node(arg)
-                is_ref_parameter = isinstance(function_type, FunctionType) and i < len(function_type.param_types) and isinstance(function_type.param_types[i], ReferenceType)
+                if i in borrowed and not getattr(node, "stdlib_canonical", None):
+                    resolved_targets = self.call_callable_targets.get(id(node))
+                    if resolved_targets is None:
+                        ro_target = self.readonly_requirements.call_targets.get(id(node))
+                        if ro_target in self.function_parameter_deletes:
+                            resolved_targets = frozenset({ro_target})
+                    if callee_name in self.function_parameter_deletes:
+                        may_delete_param = i in self.function_parameter_deletes[callee_name]
+                    elif resolved_targets is not None:
+                        may_delete_param = any(
+                            target not in self.function_parameter_deletes
+                            or i in self.function_parameter_deletes[target]
+                            for target in resolved_targets
+                        )
+                    else:
+                        may_delete_param = self._unknown_callee_may_delete_param(node, i)
+                    if may_delete_param:
+                        obligation = self._obligation(
+                            ObligationKind.MOVE_VALID,
+                            arg,
+                            "borrow_delete",
+                            self._type(arg),
+                            "non-heap lvalue passed implicitly by reference cannot be deleted",
+                            TypeErrorType.USE_AFTER_MOVE,
+                        )
+                        self._error(
+                            obligation,
+                            "callee may delete an implicitly borrowed non-heap value",
+                            "Allocate the value with 'new' before passing it to a function that calls 'del'",
+                        )
                 if isinstance(self._type(arg), ReferenceType) and is_ref_parameter:
                     self._prove_ref_non_nil_for_node(node, arg_fact, self._type(arg), "reference argument must be proven non-nil", arg)
                 elif i in borrowed and arg.kind == NodeKind.IDENTIFIER:
@@ -4378,7 +4533,7 @@ class SafetyProofPass:
                 source = self.facts.node(node.expression)
                 fact = self._cast_fact(node, source)
             elif node.kind == NodeKind.INDEX:
-                obj_fact = self.facts.node(node.object)
+                obj_fact = self._refresh_object_fact(node.object, self.facts.node(node.object))
                 idx_fact = self.facts.node(node.index)
                 self._prove_index(node, obj_fact, idx_fact)
                 key = self._place_key(node, exact_indices=True, current_indices=True)
@@ -4387,8 +4542,8 @@ class SafetyProofPass:
                     fact = ValueFact(allocations=saved.allocations, exact_array_alias=bool(saved.allocations))
                     self._check_reference_alive(node, fact, key if key in self.facts.by_symbol else None)
             elif node.kind == NodeKind.SLICE:
-                obj_fact = self.facts.node(node.object)
-                start_fact = self.facts.node(node.start) if node.start else ValueFact(interval=IntegerInterval.exact(0))
+                obj_fact = self._refresh_object_fact(node.object, self.facts.node(node.object))
+                start_fact = self._refresh_object_fact(node.start, self.facts.node(node.start)) if node.start else ValueFact(interval=IntegerInterval.exact(0))
                 end_fact = self.facts.node(node.end) if node.end else ValueFact(interval=IntegerInterval.exact(obj_fact.known_length), known_length=obj_fact.known_length) if obj_fact.known_length is not None else ValueFact()
                 self._prove_slice(node, obj_fact, start_fact, end_fact)
                 fact = self._slice_fact(node, obj_fact, start_fact, end_fact)
@@ -4451,8 +4606,12 @@ class SafetyProofPass:
                 if node.field == "ptr" and (isinstance(object_type, (ArrayType, SliceType))
                                              or isinstance(object_type, PrimitiveType) and object_type.name == "string"):
                     fact = ValueFact(non_nil=True)
-                if node.field == "len" and obj.known_length is not None:
-                    fact = ValueFact(interval=IntegerInterval.exact(obj.known_length), known_length=None, nonzero=obj.known_length != 0)
+                if node.field == "len":
+                    if obj.known_length is not None:
+                        fact = ValueFact(interval=IntegerInterval.exact(obj.known_length), known_length=None, nonzero=obj.known_length != 0)
+                    elif (isinstance(object_type, (ArrayType, SliceType))
+                          or (isinstance(object_type, PrimitiveType) and object_type.name == "string")):
+                        fact = self._default_fact_for_type(PrimitiveType("usize"))
             elif node.kind == NodeKind.ADDRESS_OF:
                 fact = ValueFact(non_nil=True, maybe_nil=False)
             elif node.kind == NodeKind.DEREF:
@@ -4461,6 +4620,14 @@ class SafetyProofPass:
             elif node.kind == NodeKind.ARRAY_INIT:
                 fact = ValueFact(known_length=len(node.elements or []), non_nil=True)
             elif node.kind == NodeKind.MATCH_EXPR:
+                if self._match_dereferences_ref(node):
+                    self._prove_ref_non_nil_for_node(
+                        node,
+                        self.facts.node(node.expression),
+                        self._type(node.expression),
+                        "reference must be proven non-nil before match",
+                        node.expression,
+                    )
                 branches = [getattr(case, "expression", None) for case in node.cases or []]
                 if isinstance(node.else_case, ASTNode):
                     branches.append(node.else_case)
@@ -4474,6 +4641,15 @@ class SafetyProofPass:
                                         {"value": self.facts.node(node.else_expr)})["value"]
             elif node.kind == NodeKind.NEW_EXPR:
                 fact = ValueFact(maybe_nil=True, allocations=frozenset({f"new:{id(node)}"}))
+            if getattr(node, "implicit_ref_read", False):
+                self._prove_ref_non_nil_for_node(
+                    node,
+                    fact,
+                    self._type(node),
+                    "reference must be proven non-nil before reading its value",
+                    node,
+                )
+                fact = self._default_fact_for_type(getattr(node, "implicit_ref_read_type", None))
             self.facts.set_node(node, fact)
         return self.facts.node(root)
 
@@ -4506,7 +4682,9 @@ class SafetyProofPass:
         if node.literal_kind == LiteralKind.FLOAT and isinstance(node.literal_value, (int, float)):
             return ValueFact(nonzero=node.literal_value != 0.0)
         if node.literal_kind == LiteralKind.STRING and isinstance(node.literal_value, str):
-            return ValueFact(known_length=len(node.literal_value), non_nil=True)
+            return ValueFact(known_length=len(node.literal_value.encode("utf-8")), non_nil=True)
+        if node.literal_kind == LiteralKind.CHAR:
+            return ValueFact(interval=IntegerInterval(*INTEGER_RANGES["u8"]))
         if node.literal_kind == LiteralKind.NIL:
             return ValueFact(maybe_nil=True)
         return ValueFact()
@@ -4524,7 +4702,96 @@ class SafetyProofPass:
             return ValueFact(interval=interval, nonzero=interval.is_nonzero())
         return ValueFact()
 
+    def _refresh_object_fact(self, obj_node: Optional[ASTNode], visited_fact: ValueFact) -> ValueFact:
+        if obj_node is None:
+            return visited_fact
+        key = self._place_key(obj_node, exact_indices=True, current_indices=True)
+        if not key:
+            return visited_fact
+        refreshed = self.facts.symbol(key)
+        return replace(
+            visited_fact,
+            interval=refreshed.interval,
+            nonzero=refreshed.nonzero,
+            known_length=refreshed.known_length,
+            upper_length_of=refreshed.upper_length_of,
+            non_nil=refreshed.non_nil,
+            maybe_nil=refreshed.maybe_nil,
+            allocations=refreshed.allocations,
+            selected_allocations=refreshed.selected_allocations,
+        )
+
+    def _is_tagged_union_type(self, typ: Optional[Type]) -> bool:
+        if isinstance(typ, UnionType):
+            name = typ.name or ""
+        elif isinstance(typ, GenericInstanceType):
+            name = typ.base_name or ""
+        else:
+            return False
+        if name in self.tagged_union_names:
+            return True
+        symbol = self.symbols.lookup(name) if name else None
+        decl = getattr(symbol, "node", None) if symbol is not None else None
+        return bool(decl is not None and getattr(decl, "is_tagged", False))
+
+    def _match_dereferences_ref(self, node: ASTNode) -> bool:
+        scrutinee_type = self._type(node.expression)
+        if not isinstance(scrutinee_type, ReferenceType):
+            return False
+        if self._is_tagged_union_type(scrutinee_type.referent_type):
+            return True
+        return any(
+            getattr(pattern, "kind", None) == NodeKind.PATTERN_ENUM
+            for case in (node.cases or [])
+            for pattern in (case.patterns or [])
+        )
+
+    @staticmethod
+    def _cast_target_integer_types(typ: Optional[Type]) -> list[PrimitiveType]:
+        if isinstance(typ, PrimitiveType) and typ.name in INTEGER_RANGES:
+            return [typ]
+        if isinstance(typ, GenericParamType) and typ.constraint and typ.constraint.types:
+            return [t for t in typ.constraint.types if isinstance(t, PrimitiveType) and t.name in INTEGER_RANGES]
+        return []
+
+    @staticmethod
+    def _cast_may_be_float(typ: Optional[Type]) -> bool:
+        if isinstance(typ, PrimitiveType) and typ.name in {"f32", "f64"}:
+            return True
+        if isinstance(typ, GenericParamType) and typ.constraint and typ.constraint.types:
+            return any(isinstance(t, PrimitiveType) and t.name in {"f32", "f64"} for t in typ.constraint.types)
+        return False
+
     def _binary_fact(self, node: ASTNode, left: ValueFact, right: ValueFact) -> ValueFact:
+        if (
+            node.operator == BinaryOp.MOD
+            and right.interval is not None
+            and right.interval.lower is not None
+            and right.interval.lower > 0
+            and right.interval.upper is not None
+        ):
+            nonnegative_left = (
+                (left.interval is not None and left.interval.is_nonnegative())
+                or categorize_type(self._type(node.left)) == TypeCategory.UNSIGNED_INTEGER
+            )
+            if nonnegative_left:
+                if (
+                    left.interval is not None
+                    and left.interval.lower is not None
+                    and left.interval.upper is not None
+                    and left.interval.lower == left.interval.upper
+                    and right.interval.lower == right.interval.upper
+                ):
+                    interval = IntegerInterval.exact(left.interval.lower % right.interval.lower)
+                else:
+                    upper = right.interval.upper - 1
+                    if left.interval is not None and left.interval.upper is not None:
+                        upper = min(upper, left.interval.upper)
+                    interval = IntegerInterval(0, upper)
+                result_type = self._type(node)
+                if isinstance(result_type, PrimitiveType) and result_type.name in INTEGER_RANGES and not self._range_fits(interval, result_type):
+                    return self._default_fact_for_type(result_type)
+                return ValueFact(interval=interval, nonzero=interval.is_nonzero())
         if not left.interval or not right.interval:
             return ValueFact()
         if node.operator == BinaryOp.ADD:
@@ -4543,7 +4810,11 @@ class SafetyProofPass:
         return ValueFact(interval=interval, nonzero=interval.is_nonzero())
 
     def _cast_fact(self, node: ASTNode, source_fact: ValueFact) -> ValueFact:
-        source_type = self._type(node.expression)
+        source_type = (
+            getattr(node.expression, "implicit_ref_read_type", None)
+            if getattr(node.expression, "implicit_ref_read", False)
+            else None
+        ) or self._type(node.expression)
         target_type = self._type(node) or self._type_from_cast_target(node)
         decision = classify_cast(
             source_type,
@@ -4556,27 +4827,47 @@ class SafetyProofPass:
             and isinstance(source_type, PrimitiveType)
             and isinstance(target_type, PrimitiveType)
             and source_type.name in INTEGER_RANGES
-            and target_type.name in INTEGER_RANGES
-            and self._range_fits(source_fact.interval, target_type)
+            and (target_type.name in INTEGER_RANGES or target_type.name == "char")
+            and self._cast_range_fits(source_fact.interval, target_type)
         ):
             decision = CastDecision(CastClass.PROVABLE_NARROWING, "integer value range is proven to fit target")
         obligation = self._obligation(ObligationKind.CAST, node, "cast", source_type, "cast must be classified and range-proven", TypeErrorType.UNSAFE_CAST)
+        target_integers = self._cast_target_integer_types(target_type)
         if decision is None or not decision.allowed:
             self._error(obligation, decision.reason if decision else "unknown source or target type")
-        elif decision.kind is CastClass.PROVABLE_NARROWING and not self._range_fits(source_fact.interval, target_type):
+        elif decision.kind is CastClass.PROVABLE_NARROWING and not self._cast_range_fits(source_fact.interval, target_type):
             self._error(obligation, "cast target range is not proven")
-        elif isinstance(source_type, PrimitiveType) and source_type.name in {"f32", "f64"} and isinstance(target_type, PrimitiveType) and target_type.name in INTEGER_RANGES and not self._float_to_int_is_proven(node.expression, target_type):
+        elif (
+            self._cast_may_be_float(source_type)
+            and target_integers
+            and not all(self._float_to_int_is_proven(node.expression, member) for member in target_integers)
+        ):
             self._error(obligation, "float-to-int cast requires finite integral range proof")
         else:
             node.cast_decision = decision
             node.cast_source_type = source_type
             node.cast_target_type = target_type
             self._prove(obligation, decision.reason)
-        if isinstance(target_type, PrimitiveType) and target_type.name in INTEGER_RANGES and self._range_fits(source_fact.interval, target_type):
-            return ValueFact(interval=source_fact.interval, nonzero=source_fact.nonzero)
+        if isinstance(target_type, PrimitiveType) and target_type.name in INTEGER_RANGES:
+            if self._range_fits(source_fact.interval, target_type):
+                return ValueFact(interval=source_fact.interval, nonzero=source_fact.nonzero)
+            if isinstance(source_type, PrimitiveType) and source_type.name == "char" and target_type.name == "u8":
+                return ValueFact(interval=IntegerInterval(*INTEGER_RANGES["u8"]))
+        if isinstance(target_type, PrimitiveType) and target_type.name == "char":
+            if self._cast_range_fits(source_fact.interval, target_type):
+                return ValueFact(interval=source_fact.interval, nonzero=source_fact.nonzero)
+            return ValueFact(interval=IntegerInterval(*INTEGER_RANGES["u8"]))
         if decision is not None and decision.allowed and source_type == target_type:
             return source_fact
         return ValueFact()
+
+    def _cast_range_fits(self, interval: Optional[IntegerInterval], target_type: Optional[Type]) -> bool:
+        if isinstance(target_type, PrimitiveType) and target_type.name == "char":
+            if interval is None:
+                return False
+            low, high = INTEGER_RANGES["u8"]
+            return interval.contains(low, high)
+        return self._range_fits(interval, target_type)
 
     def _type_from_cast_target(self, node: ASTNode) -> Optional[Type]:
         return getattr(node, "cast_target_type", None)
@@ -4850,7 +5141,9 @@ class SafetyProofPass:
         if (op == BinaryOp.LT and condition.right and condition.right.kind == NodeKind.FIELD_ACCESS
                 and condition.right.field == "len" and condition.right.object
                 and condition.right.object.kind == NodeKind.IDENTIFIER
-                and isinstance(self._type(condition.right.object), (ArrayType, SliceType))):
+                and (isinstance(self._type(condition.right.object), (ArrayType, SliceType))
+                     or (isinstance(self._type(condition.right.object), PrimitiveType)
+                         and self._type(condition.right.object).name == "string"))):
             target = self._key(condition.right.object)
             self.length_targets.add(target)
             facts[name] = replace(facts.get(name, current), upper_length_of=target)

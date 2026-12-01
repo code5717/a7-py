@@ -18,6 +18,12 @@ import venv
 import zipfile
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from zig_toolchain import require_zig  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -69,9 +75,9 @@ def clean_python_env() -> dict[str, str]:
 
 
 def verify_wheel(wheel: Path) -> None:
-    zig = shutil.which("zig")
+    zig, zig_err = require_zig()
     if zig is None:
-        raise RuntimeError("zig is required for installed-package native verification")
+        raise RuntimeError(zig_err)
     with zipfile.ZipFile(wheel) as archive:
         metadata_paths = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
         if len(metadata_paths) != 1:
@@ -258,8 +264,9 @@ def main() -> int:
     parser.add_argument("--verify-sdist", action="store_true", help="Also build, install and run the source distribution")
     args = parser.parse_args()
 
-    if shutil.which("zig") is None:
-        print("zig is required for installed-package native verification", file=sys.stderr)
+    zig_bin, zig_err = require_zig()
+    if zig_bin is None:
+        print(zig_err, file=sys.stderr)
         return 2
 
     if shutil.which("uv") is None and not args.skip_build:

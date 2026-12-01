@@ -12,13 +12,9 @@ from a7.ast_nodes import NodeKind
 from a7.backends.zig import ZigCodeGenerator
 from a7.cast_classifier import CastClass, classify_cast
 from a7.errors import CodegenError, CompilerError
-from a7.parser import Parser
-from a7.passes.name_resolution import NameResolutionPass
-from a7.passes.semantic_validator import SemanticValidationPass
 from a7.passes import SafetyProofPass
-from a7.passes.type_checker import TypeCheckingPass
-from a7.tokens import Tokenizer
 from a7.types import FunctionType, I32, ReferenceType, get_primitive_type
+from conftest import parse_program, run_semantic_analysis_strict
 
 
 SIGNED = ["i8", "i16", "i32", "i64", "isize"]
@@ -29,36 +25,8 @@ NON_NUMERIC = ["bool", "char", "string"]
 PRIMITIVES = NUMERIC + NON_NUMERIC
 
 
-def parse_program(source: str):
-    tokenizer = Tokenizer(source)
-    tokens = tokenizer.tokenize()
-    parser = Parser(tokens)
-    return parser.parse()
-
-
 def run_semantic_analysis(source: str):
-    program = parse_program(source)
-    resolver = NameResolutionPass()
-    symbols = resolver.analyze(program, "<test>")
-    if resolver.errors:
-        raise resolver.errors[0]
-
-    checker = TypeCheckingPass(symbols)
-    node_types = checker.analyze(program, "<test>")
-    if checker.errors:
-        raise checker.errors[0]
-
-    validator = SemanticValidationPass(symbols, node_types)
-    validator.analyze(program, "<test>")
-    if validator.errors:
-        raise validator.errors[0]
-
-    safety = SafetyProofPass(symbols, node_types)
-    safety.analyze(program, "<test>")
-    if safety.errors:
-        raise safety.errors[0]
-
-    return program, symbols, node_types
+    return run_semantic_analysis_strict(source, include_safety=True)
 
 
 def expect_success(source: str) -> bool:
@@ -94,7 +62,7 @@ NO_PROOF_POLICY = {
     "i32":   "F  F   L   L   L     F  F   F   F   F     E   E   F    F    F",
     "i64":   "F  F   F   L   L     F  F   F   F   F     E   E   F    F    F",
     "isize": "F  F   F   L   L     F  F   F   F   F     E   E   F    F    F",
-    "u8":    "F  L   L   L   L     L  L   L   L   L     E   E   F    F    F",
+    "u8":    "F  L   L   L   L     L  L   L   L   L     E   E   F    L    F",
     "u16":   "F  F   L   L   L     F  L   L   L   L     E   E   F    F    F",
     "u32":   "F  F   F   L   L     F  F   L   L   L     E   E   F    F    F",
     "u64":   "F  F   F   F   F     F  F   F   L   L     E   E   F    F    F",
@@ -102,7 +70,7 @@ NO_PROOF_POLICY = {
     "f32":   "E  E   E   E   E     E  E   E   E   E     L   L   F    F    F",
     "f64":   "E  E   E   E   E     E  E   E   E   E     E   L   F    F    F",
     "bool":  "F  F   F   F   F     F  F   F   F   F     F   F   F    F    F",
-    "char":  "F  F   F   F   F     F  F   F   F   F     F   F   F    F    F",
+    "char":  "F  F   F   F   F     L  F   F   F   F     F   F   F    L    F",
     "string":"F  F   F   F   F     F  F   F   F   F     F   F   F    F    F",
 }
 POLICY_CLASSES = {"L": CastClass.LOSSLESS, "E": CastClass.EXPLICIT_NUMERIC, "F": CastClass.FORBIDDEN}
@@ -229,13 +197,25 @@ def test_semantic_signed_to_unsigned_guarded_inside_positive_branch(source_type:
 @pytest.mark.parametrize("target_type", NON_NUMERIC)
 @pytest.mark.parametrize("source_type", PRIMITIVES)
 def test_semantic_rejects_casts_to_non_numeric_primitives(source_type: str, target_type: str):
-    assert expect_error(cast_program(source_type, target_type), "numeric")
+    source = cast_program(source_type, target_type)
+    if target_type == "char" and source_type in SIGNED + UNSIGNED + ["char"]:
+        assert expect_success(source)
+    elif target_type == "char" or source_type == "char":
+        assert expect_error(source, "char")
+    else:
+        assert expect_error(source, "numeric")
 
 
 @pytest.mark.parametrize("source_type", NON_NUMERIC)
 @pytest.mark.parametrize("target_type", NUMERIC)
 def test_semantic_rejects_casts_from_non_numeric_primitives(source_type: str, target_type: str):
-    assert expect_error(cast_program(source_type, target_type), "numeric")
+    source = cast_program(source_type, target_type)
+    if source_type == "char" and target_type == "u8":
+        assert expect_success(source)
+    elif source_type == "char":
+        assert expect_error(source, "char")
+    else:
+        assert expect_error(source, "numeric")
 
 
 def test_codegen_refuses_cast_without_semantic_annotation():

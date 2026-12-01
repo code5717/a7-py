@@ -4,10 +4,7 @@ from pathlib import Path
 
 import pytest
 
-# test/ is not a package, so import the shared runtime helper by path,
-# matching test_untyped_constants_acceptance.py:16-19.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_zig_backend_runtime import build, compile_with_cli, run_piped, zig, zig_cache  # noqa: E402,F401
+from conftest import build, compile_with_cli, run_piped  # noqa: E402,F401
 
 @pytest.mark.parametrize("profile", ["Debug", "ReleaseFast"])
 @pytest.mark.parametrize("step", [

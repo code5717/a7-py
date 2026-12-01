@@ -1,7 +1,8 @@
 # A7 Docs Design System
 
-Moved from `.interface-design/system.md` on 2026-10-02 so all shared docs live under `docs/`. Local agent config stays ignored; this file is the tracked design record.
-
+This record preserves the design moved from `.interface-design/system.md` on
+2026-10-02. The [site README](../site/README.md#design-and-verification) and
+[design decisions](../site/docs/research-decisions.md) describe the current site.
 
 ## Intent
 

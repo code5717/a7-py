@@ -4,6 +4,7 @@ Module resolution system for A7.
 Handles import statements, module loading, and dependency management.
 """
 
+from collections import deque
 from typing import Dict, List, Optional, Set, Tuple
 from dataclasses import dataclass
 from pathlib import Path
@@ -525,39 +526,41 @@ class ModuleResolver:
         Returns:
             List of module paths in order such that dependencies come first
         """
-        # Build dependency graph
-        graph: Dict[str, List[str]] = {}
-        in_degree: Dict[str, int] = {}
+        # Build dependency graph (edges point from dependency -> dependent).
+        graph: Dict[str, List[str]] = {
+            module_key: [] for module_key in self.loaded_modules
+        }
+        in_degree: Dict[str, int] = {
+            module_key: 0 for module_key in self.loaded_modules
+        }
 
-        for module_path, module_info in self.loaded_modules.items():
-            graph[module_path] = []
+        for module_key, module_info in self.loaded_modules.items():
+            seen_deps: Set[str] = set()
             for dependency in module_info.dependencies:
                 loaded = self.get_module(dependency, module_info.file_path)
-                if loaded is not None:
-                    key = loaded.path
-                    if self.is_virtual_module(dependency):
-                        key = f"/stdlib/{self.stdlib.canonical_module_name(dependency)}"
-                    graph[module_path].append(key)
-            in_degree[module_path] = 0
-
-        # Calculate in-degrees
-        for dependencies in graph.values():
-            for dep in dependencies:
-                if dep in in_degree:
-                    in_degree[dep] += 1
+                if loaded is None:
+                    continue
+                if self.is_virtual_module(dependency):
+                    dep_key = f"/stdlib/{self.stdlib.canonical_module_name(dependency)}"
+                else:
+                    dep_key = self._cache_key_for_file(loaded.file_path)
+                if dep_key in in_degree and dep_key not in seen_deps:
+                    seen_deps.add(dep_key)
+                    graph[dep_key].append(module_key)
+                    in_degree[module_key] += 1
 
         # Kahn's algorithm
-        queue = [m for m, degree in in_degree.items() if degree == 0]
+        queue = deque(m for m, degree in in_degree.items() if degree == 0)
         result = []
 
         while queue:
-            module = queue.pop(0)
+            module = queue.popleft()
             result.append(module)
 
-            for dep in graph.get(module, []):
-                in_degree[dep] -= 1
-                if in_degree[dep] == 0:
-                    queue.append(dep)
+            for dependent in graph.get(module, []):
+                in_degree[dependent] -= 1
+                if in_degree[dependent] == 0:
+                    queue.append(dependent)
 
         # Check for cycles
         if len(result) != len(self.loaded_modules):

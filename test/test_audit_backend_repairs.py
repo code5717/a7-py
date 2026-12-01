@@ -1,6 +1,6 @@
 """Native regressions for the language audit, in both supported build profiles."""
 import pytest
-from test_zig_backend_runtime import zig, zig_cache, compile_with_cli, build, run_piped
+from conftest import build, compile_with_cli, run_piped
 
 CASES = {
     'match-without-else': ('''io :: import "std/io"

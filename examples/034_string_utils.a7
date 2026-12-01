@@ -5,9 +5,6 @@ io :: import "std/io"
 length :: fn(text: string) usize {
     count: usize = 0
     for ch in text {
-        if ch == '\0' {
-            ret count
-        }
         count += 1
     }
     ret count
