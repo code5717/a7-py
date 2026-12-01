@@ -227,6 +227,30 @@ main :: fn() { run() }
     expect_ok(source, tmp_path)
 
 
+def test_complementary_selected_holders_keep_replacement_and_del_distinct(tmp_path):
+    source = BOX + """
+Holder :: struct { child: ref Box }
+trial :: fn(flag: bool) {
+    x := new Box; if x == nil { ret }
+    y := new Box; if y == nil { del x; ret }
+    z := new Box; if z == nil { del x; del y; ret }
+    a := new Holder; if a == nil { del x; del y; del z; ret }
+    b := new Holder; if b == nil { del a; del x; del y; del z; ret }
+    x.value = 11; y.value = 22; z.value = 33
+    a.child = x; b.child = y
+    p := a; q := b
+    if flag { p = b; q = a }
+    if p.child != nil { del p.child }
+    p.child = z
+    if p.child != nil { v1 := p.child.value }
+    if q.child != nil { v2 := q.child.value; del q.child }
+    del z; del a; del b
+}
+main :: fn() { trial(false); trial(true) }
+"""
+    expect_ok(source, tmp_path)
+
+
 # ---------------------------------------------------------------------------
 # Critical #3: Stack/static lvalue passed via implicit_ref_args to deleting fn
 # ---------------------------------------------------------------------------

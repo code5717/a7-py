@@ -3829,12 +3829,38 @@ class SafetyProofPass:
                             and self._allocation_count(object_fact.allocations) > 1
                             and node.target.field):
                         affected_ids = set()
+                        owners = self._condition_allocations(object_fact.allocations)
                         for prefix in self._allocation_prefixes(object_fact.allocations):
+                            parent = self.allocation_places[prefix]
+                            active = 0
+                            for owner in owners:
+                                if self.allocation_graph.combine('intersection', owner.root, parent):
+                                    active = self.allocation_conditions.combine('or', active, owner.condition)
+                            inactive = (
+                                1
+                                if active == 1
+                                else self.allocation_conditions.combine('xor', active, 1)
+                            )
                             place = prefix + "." + node.target.field
                             old = self.facts.symbol(place)
-                            affected_ids.update(old.allocations | old.selected_allocations)
-                            affected_ids.update(self._field_allocations(place))
+                            affected_ids.update(self._condition_allocations(
+                                old.allocations | old.selected_allocations | self._field_allocations(place),
+                                active,
+                            ))
                             joined = self._join_facts({"value": old}, {"value": rhs})["value"]
+                            conditioned_allocs = (
+                                self._condition_allocations(old.allocations, inactive)
+                                | self._condition_allocations(rhs.allocations, active)
+                            )
+                            conditioned_selected = (
+                                self._condition_allocations(old.selected_allocations, inactive)
+                                | self._condition_allocations(rhs.selected_allocations, active)
+                            )
+                            joined = replace(
+                                joined,
+                                allocations=conditioned_allocs,
+                                selected_allocations=conditioned_selected,
+                            )
                             if isinstance(self._type(node.value), ReferenceType) or joined.maybe_nil:
                                 self.facts.set_symbol(place, joined)
                             else:
