@@ -39,10 +39,10 @@ and one local/CI release command. Independent checks are recorded in [module loa
 
 ## Remaining release blockers
 
-- Current safety probes still accept SAF-2, SAF-3, SAF-6 and SAF-8. See
-  [post-repair revalidation](critical-safety-after-saf4.json).
-- An unused A7 loop label can cause a native build failure. See the
-  [failure and control](unused-loop-label.json).
+- Current safety probes still accept SAF-2, SAF-3, SAF-6 and SAF-8 (raw dump
+  `critical-safety-after-saf4.json` pruned from working tree; preserved in Git history).
+- An unused A7 loop label can cause a native build failure (raw dump
+  `unused-loop-label.json` pruned from working tree; preserved in Git history).
 - Scope-aware constant usage and shadowing remain open as D2 in the
   [backend review follow-up](backend-glm-followup.md). No blanket-discard workaround
   was accepted.

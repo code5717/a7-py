@@ -11,7 +11,7 @@ from typing import Optional, List
 
 from a7.ast_nodes import ASTNode, NodeKind
 from a7.symbol_table import SymbolTable, Symbol, SymbolKind, ModuleTable
-from a7.types import Type, UNKNOWN, get_primitive_type, GenericParamType
+from a7.types import Type, UNKNOWN
 from a7.stdlib import StdlibRegistry
 from a7.errors import SemanticError, SemanticErrorType, SourceSpan
 

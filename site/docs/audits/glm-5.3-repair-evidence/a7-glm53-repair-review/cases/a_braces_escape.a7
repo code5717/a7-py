@@ -1,5 +1,0 @@
-io :: import "std/io"
-
-main :: fn() {
-    io.println("{{}}")
-}

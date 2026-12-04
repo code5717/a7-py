@@ -15,14 +15,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 from a7.errors import CompilerError
 from conftest import (
     expect_ok,
-    parse_program,
     run_both_profiles,
     run_semantic_analysis_strict as run_semantic_analysis,
+    zig_build_exe,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,17 +50,6 @@ def run_cli(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         [sys.executable, str(ROOT / "main.py"), *args],
         cwd=cwd, capture_output=True, text=True, env=env,
     )
-
-
-def has_zig() -> bool:
-    try:
-        result = subprocess.run(
-            ["zig", "version"],
-            capture_output=True, text=True, timeout=10,
-        )
-        return result.returncode == 0
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return False
 
 
 def write_source(tmp_path: Path, name: str, source: str) -> Path:
@@ -193,9 +180,7 @@ main :: fn() {
         # runtime rule: start > end matches nothing.
         assert ">= lo and " in zig_out.read_text(encoding="utf-8")
 
-    @pytest.mark.skipif(not has_zig(), reason="zig not installed")
-    @pytest.mark.zig
-    def test_dynamic_empty_range_runtime(self, tmp_path: Path):
+    def test_dynamic_empty_range_runtime(self, tmp_path: Path, zig: str, zig_cache):
         source = """io :: import "std/io"
 
 main :: fn() {
@@ -218,12 +203,7 @@ main :: fn() {
         zig_out = tmp_path / "dyn.zig"
         proc = run_cli([str(src), "-o", str(zig_out)], ROOT)
         assert proc.returncode == 0, proc.stderr
-        binary = tmp_path / "dyn_bin"
-        build = subprocess.run(
-            ["zig", "build-exe", str(zig_out), f"-femit-bin={binary}"],
-            cwd=tmp_path, capture_output=True, text=True, timeout=120,
-        )
-        assert build.returncode == 0, build.stderr
+        binary = zig_build_exe(zig, zig_cache, tmp_path, zig_out, "Debug")
         run = subprocess.run(
             [str(binary)], cwd=tmp_path, capture_output=True, text=True, timeout=30,
         )
@@ -408,9 +388,7 @@ class TestBreakInMatchCase:
         assert proc.returncode == 0, proc.stderr
         assert "break :a7_loop_outer" in zig_out.read_text(encoding="utf-8")
 
-    @pytest.mark.skipif(not has_zig(), reason="zig not installed")
-    @pytest.mark.zig
-    def test_labeled_break_exits_loop_at_runtime(self, tmp_path: Path):
+    def test_labeled_break_exits_loop_at_runtime(self, tmp_path: Path, zig: str, zig_cache):
         source = """io :: import "std/io"
 
 main :: fn() {
@@ -432,12 +410,7 @@ main :: fn() {
         zig_out = tmp_path / "lbl.zig"
         proc = run_cli([str(src), "-o", str(zig_out)], ROOT)
         assert proc.returncode == 0, proc.stderr
-        binary = tmp_path / "lbl_bin"
-        build = subprocess.run(
-            ["zig", "build-exe", str(zig_out), f"-femit-bin={binary}"],
-            cwd=tmp_path, capture_output=True, text=True, timeout=120,
-        )
-        assert build.returncode == 0, build.stderr
+        binary = zig_build_exe(zig, zig_cache, tmp_path, zig_out, "Debug")
         run = subprocess.run(
             [str(binary)], cwd=tmp_path, capture_output=True, text=True, timeout=30,
         )

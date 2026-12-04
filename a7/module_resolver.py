@@ -575,17 +575,3 @@ class ModuleResolver:
         self.loaded_modules.clear()
         self.loading_stack.clear()
         self.module_table = ModuleTable()
-
-    def add_search_path(self, path: str) -> None:
-        """Add a directory to the module search path."""
-        if path not in self.search_paths:
-            self.search_paths.append(path)
-
-    def remove_search_path(self, path: str) -> None:
-        """Remove a directory from the module search path."""
-        if path in self.search_paths:
-            self.search_paths.remove(path)
-
-    def get_search_paths(self) -> List[str]:
-        """Get the current module search paths."""
-        return self.search_paths.copy()

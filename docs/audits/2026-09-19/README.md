@@ -45,7 +45,7 @@ recommendations are obsolete and are not approved language rules.
 
 ## Coverage and limits
 
-The [compiler inventory](compiler-inventory.json) records 32 Python files and
+The compiler inventory (`compiler-inventory.json`, pruned from working tree; preserved in Git history) records 32 Python files and
 19,347 lines, with the largest functions identified for later bounded refactors.
 These size measurements are not correctness evidence.
 
@@ -72,7 +72,7 @@ was retained. No commit, publication, release tag, or deployment was made.
 
 ## Verification
 
-The [final gate](gate-results.txt) passed all nine checks with exit code 0:
+The final gate (`gate-results.txt`, pruned from working tree; preserved in Git history) passed all nine checks with exit code 0:
 
 - 2,629 pytest tests.
 - 43/43 example execution checks.
@@ -114,8 +114,8 @@ Search returned the new Float remainder section. The rendered check also found
 and fixed numbered Markdown lists being flattened into paragraphs. The compiler
 pipeline now renders as nine ordered items.
 
-[Browser measurements](browser/checks.json), [search evidence](browser/search-check.json),
-and desktop/mobile captures in `browser/` retain this bounded review. This does
+Browser measurements (`browser/checks.json`), search evidence (`browser/search-check.json`),
+and desktop/mobile captures previously in `browser/` (pruned from the working tree; preserved in Git history) retained this bounded review. This does
 not establish complete accessibility, live-site deployment, or every interaction.
 Local Bun is 1.4.2; CI pins 1.3.11, which was not executed here.
 
@@ -125,18 +125,18 @@ without requiring those temporary logs. GitHub Actions itself was not executed
 locally. Workflow YAML parsed successfully; the [separate GLM review](glm-release-review.md) found no blocker in
 release artifact reuse. The docs archive passed its six required-content checks. An archive of the
 gate-built release examples passed four checks, including exact counts of 43
-Zig sources and 43 binaries. The [gate input hashes](gate-inputs.json) identify the
+Zig sources and 43 binaries. The gate input hashes (`gate-inputs.json`, pruned to Git history) identify the
 uncommitted files checked by the gate. Only `site/scripts/build.ts` changed
 within that snapshot after the gate started; the separate final site check
 passed after that renderer fix. Later workflow and report edits are outside
 that snapshot.
 
-The [generated-site link check](site-link-check.json) found no missing target or
+The generated-site link check (`site-link-check.json`) found no missing target or
 fragment among 264 links. Six public HTML/Markdown endpoints returned HTTP 200.
-The [repository link scan](docs-link-check.json) checked 840 relative Markdown
+The repository link scan (`docs-link-check.json`) checked 840 relative Markdown
 targets. Its five remaining matches are quoted syntax or placeholders, not links
-to missing documents. [PDF checks](pdf-checks.json) retain the pre-deletion
-structural results and metadata.
+to missing documents. PDF checks (`pdf-checks.json`) retained the pre-deletion
+structural results and metadata (all raw `.json`/`.txt` evidence files were pruned from the working tree and remain in Git history).
 
 ## Remaining work
 

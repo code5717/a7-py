@@ -7,7 +7,7 @@ Tests multidimensional arrays, broadcasting syntax, complex expressions, and edg
 import pytest
 from a7.tokens import Tokenizer, TokenType
 from a7.parser import parse_a7
-from a7.errors import TokenizerError, ParseError
+from a7.errors import ParseError
 
 
 class TestArrayProgrammingTokenization:

@@ -1,5 +1,5 @@
 """Loop summary scalar reachability preserves live aliases and real backedges."""
-import json,pprint
+import json
 from pathlib import Path
 import subprocess
 import sys

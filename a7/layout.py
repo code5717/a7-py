@@ -94,7 +94,7 @@ def _align_up(offset: int, align: int) -> int:
     return (offset + align - 1) // align * align
 
 
-def _tag_layout(count: int) -> (int, int):
+def _tag_layout(count: int) -> tuple[int, int]:
     """Zig's auto tag for `count` names: the smallest unsigned integer that
     holds count - 1, stored in a power-of-two byte count. One name needs no
     bits, so the tag has size 0."""
@@ -107,7 +107,7 @@ def _tag_layout(count: int) -> (int, int):
     return (size, size)
 
 
-def _enum_layout(ty: EnumType) -> (int, int):
+def _enum_layout(ty: EnumType) -> tuple[int, int]:
     """The backend emits `enum(i32)` when a variant has an explicit value
     and an auto-tagged `enum` otherwise."""
     if any(variant.value is not None for variant in ty.variants):
@@ -115,7 +115,7 @@ def _enum_layout(ty: EnumType) -> (int, int):
     return _tag_layout(len(ty.variants))
 
 
-def _union_layout(members: list) -> Optional[(int, int)]:
+def _union_layout(members: list) -> Optional[tuple[int, int]]:
     """Layout of a union from its member layouts.
 
     Zig stores the largest member, then a tag naming the active member,
@@ -133,7 +133,7 @@ def _union_layout(members: list) -> Optional[(int, int)]:
     return (_align_up(_align_up(payload, tag_align) + tag_size, align), align)
 
 
-def _leaf_layout(ty: Optional[Type], struct_sizes: dict) -> Optional[(int, int)]:
+def _leaf_layout(ty: Optional[Type], struct_sizes: dict) -> Optional[tuple[int, int]]:
     """Layout of a type with no by-value members. Returns None for generic
     parameters, unresolved or anonymous structs, and anything unknown."""
     if isinstance(ty, PrimitiveType):
@@ -152,7 +152,7 @@ def _leaf_layout(ty: Optional[Type], struct_sizes: dict) -> Optional[(int, int)]
     return None
 
 
-def _base_layout(ty: Optional[Type], struct_sizes: dict) -> Optional[(int, int)]:
+def _base_layout(ty: Optional[Type], struct_sizes: dict) -> Optional[tuple[int, int]]:
     """Size and alignment of a type, resolving nested structs through
     struct_sizes (name -> (size, align) or None). Returns None when the size
     is not computable: generic parameters, unresolved or anonymous structs.

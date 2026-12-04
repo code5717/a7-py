@@ -5,12 +5,9 @@ fixtures cover bindings that reuse their own file's import alias.
 """
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
-
-import pytest
 
 from a7.ast_nodes import NodeKind
 from a7.compile import A7Compiler

@@ -1,9 +1,0 @@
-io :: import "std/io"
-
-main :: fn() {
-    x: i32 = 2
-    match x {
-        case 1: io.println("one")
-        else: io.println("other")
-    }
-}

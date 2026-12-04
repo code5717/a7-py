@@ -15,9 +15,7 @@ NOTE: A7 uses inline generic syntax where $T is embedded directly in type expres
 not declared as separate parameters. E.g., `fn(x: $T) $T` not `fn($T, x: T) T`.
 """
 
-import pytest
-from a7.generics import resolve_generic_constraint
-from a7.types import F64, I32, I64, NUMERIC
+from a7.types import F64, I32, I64, NUMERIC, resolve_generic_constraint
 
 
 from conftest import parse_program

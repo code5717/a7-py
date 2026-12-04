@@ -24,25 +24,11 @@ defer del value_box
 value_box.value = 42
 ```
 
-The early return proves `value_box` is non-nil on the remaining path. Unchecked reference field access is rejected.
-
 ## Reference access
-
-1. `new Box` produces a reference that may be nil.
-2. The nil branch exits before any field access.
-3. The surviving branch accesses `value_box.value` and schedules `defer del value_box`.
-
-The guard supplies the non-nil fact used by the safety pass. Cleanup ends the allocation lifetime; complete alias analysis remains unfinished.
 
 ## Reference parameters
 
 Pass an ordinary lvalue to a `ref T` parameter; the compiler handles referencing internally. Access fields through `.` after a `nil` check. There is no public address-of or dereference operator, and no separate borrow/mutate/consume parameter mode.
-
-| Step | Binding or storage | Effect |
-| --- | --- | --- |
-| Caller declares `counter` | Value struct in caller storage | Owns the current field value |
-| Caller uses `increment(counter)` | Function accepts `ref Counter` | Compiler passes checked access to that storage |
-| Callee updates `counter.value` | Same field in caller storage | Caller observes the update |
 
 This complete program prints `42`:
 

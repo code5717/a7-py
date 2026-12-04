@@ -7,17 +7,11 @@ mechanism was selected, and no commit or deployment was performed.
 ## Source state
 
 The starting revision is `701c67936c70ad2b0608326e23e56cc5d38c9fdb`, with substantial
-tracked and untracked repairs. [Baseline status](baseline-status.txt) and
-[1,055 path hashes](baseline-inputs.json) identify that working state.
-The [baseline verification](baseline-content-verification.json) confirms no path
-changed during the gate. A complete local source archive, including untracked
-files, remains at `tmp/v1-delivery-2026-09-20/baseline-source.tar.gz`; its SHA256 is
-in the verification file. The tracked patch is in the same local directory.
-Neither HEAD alone nor dirty-path counts identify these inputs.
-
-The [environment record](environment.json) names Linux x86-64, AMD Ryzen AI 9 HX
-370, the kernel and installed toolchains. These checks do not qualify another
-platform.
+tracked and untracked repairs (`baseline-status.txt`, 1,055 path hashes in
+`baseline-inputs.json`, `baseline-content-verification.json`, and
+`environment.json` were pruned from the working tree and remain in Git history). The baseline records noted Linux x86-64, AMD Ryzen AI 9 HX 370, the kernel, and
+installed toolchains (full archive at `tmp/v1-delivery-2026-09-20/baseline-source.tar.gz`).
+These checks do not qualify another platform.
 
 ## Implementation and evidence
 
@@ -30,12 +24,12 @@ platform.
 | Iterate safety integer-literal extraction and mutation-base extraction | 5,000-level helper inputs at Python recursion limit 100 |
 | Iterate symbol-table dumping, preserving order and text | Exact shallow output and 2,000 nested scopes at recursion limit 100 |
 
-The [before-helper failures](helpers-before.log) reproduce `RecursionError` in all
-three old helpers. The [isolated candidate run](helpers-candidate.log) passes all
-three tests. Scanner before/after evidence is in
-[the candidate report](verification-v2.md), [before log](before-v2-pytest.log),
-[after log](candidate-v2-pytest.log), [patch](norec0b-v2.patch) and
-[source hashes](norec0b-v2-hashes.json).
+The before-helper logs (`helpers-before.log`) reproduce `RecursionError` in all
+three old helpers, and `helpers-candidate.log` passes all three tests.
+Scanner before/after evidence is summarized in
+[the candidate report](verification-v2.md) (raw logs `before-v2-pytest.log`,
+`candidate-v2-pytest.log`, `norec0b-v2.patch`, and `norec0b-v2-hashes.json` were
+pruned from the working tree and remain in Git history).
 
 After applying the batch, 82 focused scanner, helper and existing traversal tests
 pass. The scanner lists shrink from 31 to 28 function groups; one `deepcopy`
@@ -45,17 +39,17 @@ features outside the scanner's model remain listed in its header.
 
 ## Release verification
 
-The [baseline gate](baseline-gate.log) passed all nine checks: 2,087 tests, all
+The baseline gate (`baseline-gate.log`, pruned to Git history) passed all nine checks: 2,087 tests, all
 43 examples, 43 debug artifacts, 43 release artifacts, 61 diagnostic cases,
 document style, secrets scan, package build and clean wheel installation.
-The [site baseline](site-baseline.log) passed `bun run check`, including export
+The site baseline (`site-baseline.log`) passed `bun run check`, including export
 freshness, 1,476 resources and 175 search targets. Site source is unchanged by
 this batch; no fresh visual or accessibility qualification is claimed.
 
-The [final gate](final-gate.log) passed all nine checks with 2,106 tests, 43
+The final gate (`final-gate.log`) passed all nine checks with 2,106 tests, 43
 examples, 43 debug and 43 release artifacts, 61 diagnostic cases, document style,
-secrets scan, packaging and clean wheel installation. The
-[final source verification](final-source-verification.json) distinguishes the
+secrets scan, packaging and clean wheel installation. The source verification record
+(`final-source-verification.json`) distinguishes the
 gate's inputs from subsequent documentation edits. Executable compiler and test
 code remained unchanged during verification; the scanner header changed only its
 module docstring. Focused checks also passed after that clarification.
@@ -70,8 +64,8 @@ The gate does not close known compiler gaps or qualify V1.
 
 The [delivery roadmap](../../plan/delivery-roadmap.md) retains the entire V1
 boundary and groups the unresolved contracts. The
-[critical/high inventory](critical-high-inventory.md), also available as
-[JSON](critical-high-inventory.json), reconciles 49 IDs in the original six
+[critical/high inventory](critical-high-inventory.md) (`critical-high-inventory.json`
+pruned to Git history) reconciles 49 IDs in the original six
 compiler audits. It separates historical closure from current revalidation and
 records the SAF-11 numbering collision. It does not enumerate every later finding
 or close the correctness-first gate.

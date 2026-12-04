@@ -35,9 +35,11 @@ def collect_source_targets(root: Path = ROOT) -> list[tuple[Path, bool]]:
     for bench in sorted((root / "bench").glob("*.a7")):
         if bench.is_file():
             targets.append((bench, False))
-    geometry_lib = root / "examples" / "modules" / "geometry.a7"
-    if geometry_lib.is_file():
-        targets.append((geometry_lib, True))
+    modules_dir = root / "examples" / "modules"
+    if modules_dir.is_dir():
+        for module_file in sorted(modules_dir.glob("*.a7")):
+            if module_file.is_file():
+                targets.append((module_file, True))
     return targets
 
 

@@ -6,7 +6,7 @@ and pathological cases.
 """
 
 import pytest
-from a7.tokens import Tokenizer, TokenType
+from a7.tokens import Tokenizer
 from a7.parser import parse_a7
 from a7.errors import TokenizerError, ParseError
 

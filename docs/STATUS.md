@@ -10,7 +10,8 @@ The toolchain pins Zig `0.17.1` (`a7/cli.py` `ZIG_VERSION`, CI/release
 workflows, and `zig0.17.1` release archive names). Native builds require Zig
 `0.17.1` on `PATH`.
 
-Latest local non-native verification after the compiler remediation pass:
+Latest local non-native verification after the compiler remediation pass
+(2026-12-01, commit `68b051a`):
 
 - Non-zig pytest (`PYTHONPATH=. uv run pytest -n 4 -m "not zig and not slow"`):
   4831 passed, 0 failed (all 10 audited master non-zig failures resolved;
@@ -142,8 +143,9 @@ execution, and self-hosting parity before V1 publication.
 ### Benchmarks and examples
 
 - Example E2E checks verify 51 programs against golden fixtures (`scripts/project_status.py`
-  tracks exact counts). `scripts/verify_examples_e2e.py` passes; `string.len`
-  and scalar-filled fixed arrays remain rejected.
+  tracks exact counts). `scripts/verify_examples_e2e.py` passes (requires Zig
+  `0.17.1` on `PATH`); `string.len` returns read-only `usize` byte length
+  (L81), while scalar-filled fixed arrays remain rejected.
 - `bench/` holds 17 ReleaseFast workloads (`scripts/bench_perf.py`). L53
   hardening defaults to 7 samples (minimum 5), rejects CV above 0.10, and
   enforces inherited CPU affinity. `--gate` requires a complete host pin and
@@ -170,7 +172,7 @@ execution, and self-hosting parity before V1 publication.
 7. Keep both recursion scans empty and extend deep pipeline tests for new
    compiler paths ([delivery roadmap](plan/delivery-roadmap.md)).
 8. Keep compile-perf baselines documented via `--timings` and
-   `docs/perf-baseline-for-rewrite.md`; focus rewrite optimization
+   [bench/README.md](../bench/README.md); focus rewrite optimization
    on the Zig hop and safety-graph scaling rather than parallelizing the
    Python frontend.
 
@@ -221,14 +223,16 @@ integration. [P-BOOTSTRAP-parity](plan/packets/P-BOOTSTRAP-parity.md) outlines
 self-hosting parity requirements (unapproved; CLI parity needs its own
 disposition). A package registry is out of scope.
 
-Standalone doc, test, and example sync work does not rewrite `a7/safety.py`;
-the compiler remediation pass landed targeted safety fixes in
-`a7/passes/safety.py`, while broader alias and lifetime gaps stay open until
-their tracks land.
+Standalone doc, test, and example sync work does not rewrite `a7/safety.py`
+(historical path; now `a7/passes/safety.py`); the compiler remediation pass
+landed targeted safety fixes in `a7/passes/safety.py`, while broader alias
+and lifetime gaps stay open until their tracks land.
 
-On the 2026-11-12 example corpus, Python frontend time is ~3–43 ms (roughly
-40% semantic, 27% codegen, 20% safety, <10% lex/parse) while `zig build-exe`
-release/fast takes ~11–14 s per program (`docs/perf-baseline-for-rewrite.md`).
+On the 2026-11-12 example corpus (measured via `--timings`; see
+[bench/README.md](../bench/README.md) for current benchmark pins), Python
+frontend time is ~3–43 ms (roughly 40% semantic, 27% codegen, 20% safety,
+<10% lex/parse) while `zig build-exe` release/fast takes ~11–14 s per
+program.
 
 ### Memory prototype baselines (W1–W5, unintegrated)
 

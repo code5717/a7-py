@@ -6,8 +6,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 from conftest import expect_exit, expect_ok
 from native_profiles import same_output_in_every_profile
 

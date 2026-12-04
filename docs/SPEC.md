@@ -28,6 +28,11 @@ include the imports and entry point needed to compile on their own.
 11. [Built-in Functions and Operators](#11-built-in-functions-and-operators)
 12. [Tokens and AST Components](#12-tokens-and-ast-components)
 13. [Grammar Summary](#13-grammar-summary)
+- [Appendix A: Language Semantics](#appendix-a-language-semantics)
+- [Appendix B: Standard Compiler Diagnostics](#appendix-b-standard-compiler-diagnostics)
+- [Appendix C: Implementation Limits](#appendix-c-implementation-limits)
+- [Appendix D: ASCII Character Set Support](#appendix-d-ascii-character-set-support)
+- [Appendix E: Implementation Status (a7-py)](#appendix-e-implementation-status-a7-py)
 
 ---
 
@@ -121,13 +126,14 @@ del        else       enum       f32        f64        fall       false
 fn         for        i8         i16        i32        i64        if
 import     in         isize      match      new        nil        not
 or         pub        ref        ret        string     struct     true
-u8         u16        u32        u64        union      usize      while
+u8         u16        u32        u64        union      usize      where
+while
 ```
 
-Lexed as keyword tokens but consumed by no grammar rule yet:
+Lexed as a keyword token but consumed by no grammar rule yet:
 
 ```
-as         where
+as
 ```
 
 `as` is reserved for a future cast spelling; today only `cast(T, v)` works.
@@ -575,6 +581,12 @@ Public address-of and dereference operators are not part of A7. The compiler
 inserts internal reference operations only where a typed construct requires
 them, then proves the operation safe before Zig codegen.
 
+Under L79, a scalar `ref T` proven non-nil auto-reads its pointed value in
+typed value contexts (arithmetic, comparisons, typed assignments, returns, and
+by-value arguments; lowered as `p.?.*` in Zig). Untyped bindings (`:=`), `nil`
+checks, `del`, `ref` parameter arguments, and `io` `{}` formatting keep
+reference semantics.
+
 ---
 
 ## 4. Declarations and Expressions
@@ -726,13 +738,13 @@ semantic support. Use explicit functions such as `length(vec)`.
 
 #### Unary Expressions
 - Negation: `-x`
-- Logical NOT: `!flag`
+- Logical NOT: `!flag` or `not flag`
 - Bitwise NOT: `~bits`
 
-Logical operators use keywords for AND and OR:
+Logical operators use keywords for AND and OR, and either `!` or `not` for NOT:
 - `and` for logical AND (not `&&`)
 - `or` for logical OR (not `||`)
-- `!` for logical NOT
+- `!` or `not` for logical NOT
 
 #### Binary Expressions
 Precedence (highest to lowest):
@@ -1617,7 +1629,7 @@ pub dot :: fn(a: Vec3, b: Vec3) f32 {
     ret a.x * b.x + a.y * b.y + a.z * b.z
 }
 
-// Approved private-name spelling; enforcement is incomplete, see §10.4
+// File-private declaration; inaccessible from importers, see §10.4
 _value :: 7
 ```
 
@@ -2169,7 +2181,7 @@ TypeSetData :: struct {
 Operator precedence (highest to lowest):
 1. Primary expressions (literals, identifiers, parentheses)
 2. Postfix (function calls, array access, field access)
-3. Unary prefix (-, !, ~, cast)
+3. Unary prefix (-, !, not, ~, cast)
 4. Multiplicative (*, /, %)
 5. Additive (+, -)
 6. Shift (<<, >>)
@@ -2403,10 +2415,11 @@ The A7 compiler provides specific error messages for lexical analysis failures:
 
 **Error Format:**
 ```
-error: <message>, line: <line>, col: <column>
-help: <helpful advice>
-   <line_number> │ <source_code_line>
-                 │ <error_pointer>
+error: <message> [line <line>: col <column>]
+  --> <path>:<line>:<column>
+   <line_number> ┃ <source_code_line>
+                 ┃ <error_pointer>
+hint: <advice>
 ```
 
 ### B.3 Warning Categories

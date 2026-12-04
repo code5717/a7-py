@@ -12,9 +12,6 @@ Covers:
 - Function pointers and higher-order functions
 """
 
-import pytest
-
-
 from pipeline_helpers import expect_error, expect_success, pipeline_tmp  # noqa: F401
 
 

@@ -4,7 +4,7 @@ Abstract Syntax Tree (AST) node definitions for the A7 programming language.
 Simple, enum-based design with minimal inheritance and visitor pattern.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import List, Optional, Union, Any
 from enum import Enum, auto
 from threading import local

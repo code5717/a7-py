@@ -8,28 +8,11 @@ order: 31
 
 # Compiler
 
-The CLI entry point is `a7.cli:main`. Run `uv run a7` from a synced checkout,
-or use the equivalent `uv run python main.py` wrapper. Zig is the only public
-backend. File-first commands emit Zig source, while `build` and `run` also
-invoke Zig 0.17.1.
+Run `uv run a7` from a synced checkout. Zig 0.17.1 builds native programs.
 
 ## Pipeline
 
-1. Read the input source.
-2. Tokenize it into literals, identifiers, keywords, and punctuation.
-3. Parse tokens into an abstract syntax tree.
-4. Resolve names and imports, including file-backed modules.
-5. Check types and validate language rules, including the source recursion ban.
-6. Plan and discharge safety obligations for risky operations.
-7. Preprocess the AST for backend emission.
-8. Emit one combined Zig file.
-9. For `build` and `run`, invoke Zig to build a native binary.
-10. For `run`, execute the binary.
-
-File-first compilation and `check` stop before the native build. A7 compilation
-success alone does not guarantee that Zig can build or run the output. The
-[example verifier](https://github.com/code5717/a7-py/blob/master/scripts/verify_examples_e2e.py)
-tests compilation, Zig builds, and stdout fixtures together.
+`--output` sets the path to the emitted Zig file in compile mode or to the executable in `build`.
 
 ## Workflow commands
 
@@ -37,16 +20,14 @@ tests compilation, Zig builds, and stdout fixtures together.
 | --- | --- |
 | `a7 --version` | Print the installed package version. |
 | `a7 doctor [--format FORMAT]` | Report package, Python, platform, and Zig versions (`json` adds capabilities). |
-| `a7 check FILE [--format FORMAT] [--lib] [--timings]` | Run the full A7 frontend without writing files or requiring Zig. |
-| `a7 build FILE [--output PATH] [--profile PROFILE] [--timings]` | Build a native executable, defaulting to `./<source-stem>`. |
-| `a7 run FILE [--profile PROFILE] [--timings] -- [ARGS]` | Build a temporary executable and run it in the caller's working directory. |
+| `a7 check FILE [--format FORMAT] [--layout] [--lib] [--timings]` | Run the full A7 frontend without writing files or requiring Zig. |
+| `a7 build FILE [--output PATH] [--profile PROFILE] [--no-nonwrap] [--timings]` | Build a native executable, defaulting to `./<source-stem>`. |
+| `a7 run FILE [--profile PROFILE] [--no-nonwrap] [--timings] -- [ARGS]` | Build a temporary executable and run it in the caller's working directory. |
 
 ### `check` and `doctor`
 
-`check` emits human output by default or `--format json`. Entry files must
-define `main :: fn()` with no parameters or return value; missing `main` exits
-with code 6 and suggests `--lib`. `check --lib` checks library files without an
-entry point, and imported modules never need `main`. `--timings` reports stage
+`check` prints human-readable output by default and accepts `--format json`.
+A missing entry point exits with code 6 and suggests `--lib`. `--timings` reports stage
 wall times (`tokenize`, `parse`, `semantic`, `safety`, `codegen`), and `build`
 and `run` add the Zig `build-exe` step. JSON payloads include `stages.*.ms`
 whenever a stage ran, without changing emitted Zig.
@@ -70,9 +51,8 @@ A7 source file, an imported module, a filesystem alias of either, or a
 directory.
 
 `run` forwards arguments after `--` to the compiled process and returns its exit
-status (signal termination maps to `128 + signal` on Unix). This is a process
-boundary only: A7 `main` takes no arguments or return value, and the standard
-library has no argument-reading API yet.
+status (signal termination maps to `128 + signal` on Unix). A7 `main` takes no
+arguments, and the standard library has no argument-reading API yet.
 
 ## Legacy CLI modes
 
@@ -100,8 +80,12 @@ support.
 | `--doc-out PATH` | Markdown report path in `compile`, `pipeline`, or `doc` modes |
 | `--doc-out auto` | Replace the input suffix with `.md` |
 | `--backend` | `zig` (default); unknown backends fail |
+| `--build-profile` | `debug` (default), `release`, or `fast` passed to Zig codegen |
+| `--no-nonwrap` | Force wrapping integer arithmetic in `release` and `fast` builds |
+| `--lib` | Compile as a library without requiring a `main :: fn()` entry point |
 | `--verbose`, `-v` | Show detailed compiler output in human format (prefer `--verbose`) |
 | `--timings` | Report per-stage wall times; JSON includes `stages.*.ms` |
+| `--version` | Print the installed package version and exit |
 | `--help`, `-h` | Show CLI usage, modes, exit codes, and short aliases |
 
 ```bash
@@ -208,7 +192,7 @@ and [error-stage verifier](https://github.com/code5717/a7-py/blob/master/scripts
 
 ## Entry points and import cycles
 
-A root `main` function must take no parameters and return no value. Files
-without `main` still compile as libraries (`check --lib` or file-first
-emission) with no inferred entry point. Circular file imports fail with a
-circular-dependency diagnostic.
+Executable entry files require `main :: fn()` with no parameters or return
+value. Use `a7 check --lib FILE` or `a7 --lib FILE` for libraries without an
+entry point. Imported modules never need `main`. Circular file imports produce
+a circular-dependency diagnostic.

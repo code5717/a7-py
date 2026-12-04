@@ -1588,6 +1588,25 @@ class A7Compiler:
             }
         return detail
 
+    @staticmethod
+    def _file_defines_top_level_main(input_path: Path) -> bool:
+        """Return True if the file parses and defines a top-level 'main' function."""
+        try:
+            source_code = input_path.read_text(encoding="utf-8")
+            tokens = Tokenizer(source_code, filename=str(input_path)).tokenize()
+            ast = Parser(
+                tokens,
+                filename=str(input_path),
+                source_lines=source_code.splitlines() if source_code else [],
+            ).parse()
+        except (OSError, UnicodeDecodeError, CompilerError):
+            # Let compile_file report the exact I/O, tokenize, or parse failure.
+            return False
+        for declaration in ast.declarations or []:
+            if declaration.kind == NodeKind.FUNCTION and declaration.name == "main":
+                return True
+        return False
+
     def compile_project(self, project_root: str, output_dir: str = "build") -> bool:
         """
         Compile all .a7 files in a project directory.
@@ -1597,7 +1616,7 @@ class A7Compiler:
             print(f"Project directory not found: {project_root}", file=sys.stderr)
             return False
 
-        a7_files = list(project_path.rglob("*.a7"))
+        a7_files = sorted(project_path.rglob("*.a7"))
         if not a7_files:
             print(f"No .a7 files found in {project_root}", file=sys.stderr)
             return False
@@ -1607,11 +1626,19 @@ class A7Compiler:
 
         success_count = 0
         extension = self._get_backend_extension()
-        for a7_file in a7_files:
-            rel_path = a7_file.relative_to(project_path)
-            output_path = Path(output_dir) / rel_path.with_suffix(extension)
-            if self.compile_file(str(a7_file), str(output_path)):
-                success_count += 1
+        previous_is_library = self.is_library
+        try:
+            for a7_file in a7_files:
+                rel_path = a7_file.relative_to(project_path)
+                output_path = Path(output_dir) / rel_path.with_suffix(extension)
+                # Entry files define top-level `main`; helper modules compile as libraries.
+                self.is_library = (
+                    previous_is_library or not self._file_defines_top_level_main(a7_file)
+                )
+                if self.compile_file(str(a7_file), str(output_path)):
+                    success_count += 1
+        finally:
+            self.is_library = previous_is_library
 
         if success_count == len(a7_files):
             if self.verbose:
@@ -1630,7 +1657,7 @@ class A7Compiler:
     def _get_backend_extension(self) -> str:
         try:
             return get_backend(self.backend).file_extension
-        except Exception:
+        except ValueError:
             # Keep compile-mode output-path generation resilient for invalid backends.
             return ".out"
 

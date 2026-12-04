@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Shared end-to-end verifier for A7 example programs."""
+"""Shared end-to-end Zig verifier utilities for A7 example programs."""
 
 from __future__ import annotations
 
@@ -13,32 +12,23 @@ import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from zig_toolchain import default_jobs, open_zig_cache, validate_jobs  # noqa: E402
+from zig_toolchain import (  # noqa: E402
+    default_jobs,
+    open_zig_cache,
+    require_zig,
+    validate_jobs,
+    zig_cache_args,
+)
 
 
 ROOT = Path(__file__).resolve().parent.parent
 MAIN_PY = ROOT / "main.py"
-
-
-@dataclass(frozen=True)
-class BackendConfig:
-    name: str
-    generated_suffix: str
-    temp_prefix: str
-    validation_field: str
-    validation_error_label: str
-    summary_label: str
-    compile_args: Callable[[Path, Path], list[str]]
-    validation_args: Callable[[Path, Path, Path], list[str]]
-    build_args: Callable[[Path, Path, Path], list[str]]
-    preflight: Optional[Callable[[], tuple[bool, str]]] = None
-    build_args_with_cache: Optional[Callable[[Path, Path, Path, Path], list[str]]] = None
 
 
 @dataclass
@@ -46,7 +36,6 @@ class ExampleResult:
     name: str
     compile_ok: bool = False
     ast_ok: bool = False
-    syntax_ok: bool = False
     build_ok: bool = False
     run_ok: bool = False
     output_match: bool = False
@@ -54,17 +43,23 @@ class ExampleResult:
     error: str = ""
     diff: str = ""
 
-    def ok(self, validation_field: str) -> bool:
+    @property
+    def ok(self) -> bool:
         return (
             self.compile_ok
-            and bool(getattr(self, validation_field))
+            and self.ast_ok
             and self.build_ok
             and self.run_ok
             and self.output_match
         )
 
 
-def run_cmd(cmd: list[str], *, cwd: Path, timeout: Optional[float] = None) -> subprocess.CompletedProcess[str]:
+def run_cmd(
+    cmd: list[str],
+    *,
+    cwd: Path,
+    timeout: Optional[float] = 300.0,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         cmd,
         cwd=cwd,
@@ -92,48 +87,13 @@ def first_error_text(proc: subprocess.CompletedProcess[str]) -> str:
     return "\n".join(lines[:10])
 
 
-def verify_example(
-    example: Path,
-    fixtures_dir: Path,
-    build_dir: Path,
+def _run_and_compare_golden(
+    bin_out: Path,
+    fixture_path: Path,
     timeout: float,
     update_golden: bool,
-    backend: BackendConfig,
-    cache_dir: Optional[Path] = None,
+    result: ExampleResult,
 ) -> ExampleResult:
-    result = ExampleResult(name=example.stem)
-
-    generated_out = build_dir / f"{example.stem}{backend.generated_suffix}"
-    intermediate_out = build_dir / f"{example.stem}.o"
-    bin_out = build_dir / example.stem
-
-    compile_proc = run_cmd(backend.compile_args(example, generated_out), cwd=ROOT)
-    if compile_proc.returncode != 0:
-        result.error = f"compile failed:\n{first_error_text(compile_proc)}"
-        return result
-    result.compile_ok = True
-
-    validation_proc = run_cmd(
-        backend.validation_args(generated_out, intermediate_out, bin_out),
-        cwd=ROOT,
-    )
-    if validation_proc.returncode != 0:
-        result.error = f"{backend.validation_error_label} failed:\n{first_error_text(validation_proc)}"
-        return result
-    setattr(result, backend.validation_field, True)
-
-    if backend.build_args_with_cache is not None and cache_dir is not None:
-        build_cmd = backend.build_args_with_cache(
-            generated_out, intermediate_out, bin_out, cache_dir
-        )
-    else:
-        build_cmd = backend.build_args(generated_out, intermediate_out, bin_out)
-    build_proc = run_cmd(build_cmd, cwd=ROOT)
-    if build_proc.returncode != 0:
-        result.error = f"{backend.name} build failed:\n{first_error_text(build_proc)}"
-        return result
-    result.build_ok = True
-
     try:
         run_proc = subprocess.run(
             [str(bin_out)],
@@ -157,9 +117,7 @@ def verify_example(
         return result
 
     result.run_ok = True
-
     actual = normalize_output(run_proc.stdout or "")
-    fixture_path = fixtures_dir / f"{example.stem}.out"
     result.output_path = str(fixture_path)
 
     if update_golden:
@@ -190,16 +148,73 @@ def verify_example(
     return result
 
 
+def verify_example(
+    example: Path,
+    fixtures_dir: Path,
+    build_dir: Path,
+    timeout: float,
+    update_golden: bool,
+    *,
+    zig_bin: str = "zig",
+    cache_dir: Optional[Path] = None,
+) -> ExampleResult:
+    result = ExampleResult(name=example.stem)
+    generated_out = build_dir / f"{example.stem}.zig"
+    bin_out = build_dir / example.stem
+
+    compile_cmd = [sys.executable, str(MAIN_PY), str(example), "-o", str(generated_out)]
+    try:
+        compile_proc = run_cmd(compile_cmd, cwd=ROOT, timeout=60.0)
+    except subprocess.TimeoutExpired:
+        result.error = "compile timed out after 60.0s"
+        return result
+    if compile_proc.returncode != 0:
+        result.error = f"compile failed:\n{first_error_text(compile_proc)}"
+        return result
+    result.compile_ok = True
+
+    try:
+        ast_proc = run_cmd([zig_bin, "ast-check", str(generated_out)], cwd=ROOT, timeout=60.0)
+    except subprocess.TimeoutExpired:
+        result.error = "zig ast-check timed out after 60.0s"
+        return result
+    if ast_proc.returncode != 0:
+        result.error = f"zig ast-check failed:\n{first_error_text(ast_proc)}"
+        return result
+    result.ast_ok = True
+
+    cache_flags = zig_cache_args(cache_dir) if cache_dir is not None else []
+    build_cmd = [
+        zig_bin,
+        "build-exe",
+        str(generated_out),
+        *cache_flags,
+        f"-femit-bin={bin_out}",
+    ]
+    try:
+        build_proc = run_cmd(build_cmd, cwd=ROOT, timeout=300.0)
+    except subprocess.TimeoutExpired:
+        result.error = "zig build timed out after 300.0s"
+        return result
+    if build_proc.returncode != 0:
+        result.error = f"zig build failed:\n{first_error_text(build_proc)}"
+        return result
+    result.build_ok = True
+
+    fixture_path = fixtures_dir / f"{example.stem}.out"
+    return _run_and_compare_golden(bin_out, fixture_path, timeout, update_golden, result)
+
+
 def find_examples(examples_dir: Path) -> list[Path]:
     return sorted(path for path in examples_dir.glob("*.a7") if path.is_file())
 
 
-def summarize(results: list[ExampleResult], backend: BackendConfig) -> tuple[int, int]:
+def summarize(results: list[ExampleResult]) -> tuple[int, int]:
     total = len(results)
-    passed = sum(1 for r in results if r.ok(backend.validation_field))
-    print(f"{backend.summary_label}: {passed}/{total}")
+    passed = sum(1 for item in results if item.ok)
+    print(f"Examples verified: {passed}/{total}")
 
-    failed = [r for r in results if not r.ok(backend.validation_field)]
+    failed = [item for item in results if not item.ok]
     if failed:
         print("\nFailures:")
         for item in failed:
@@ -210,24 +225,21 @@ def summarize(results: list[ExampleResult], backend: BackendConfig) -> tuple[int
     return passed, total
 
 
-def report_payload(results: list[ExampleResult], backend: BackendConfig, passed: int, total: int) -> dict[str, object]:
-    result_items = []
-    unused_validation_field = "syntax_ok" if backend.validation_field == "ast_ok" else "ast_ok"
-    for result in results:
-        item = asdict(result)
-        item.pop(unused_validation_field, None)
-        result_items.append(item)
-
+def report_payload(
+    results: list[ExampleResult],
+    passed: int,
+    total: int,
+) -> dict[str, object]:
     return {
         "passed": passed,
         "total": total,
         "ok": passed == total,
-        "results": result_items,
+        "results": [asdict(item) for item in results],
     }
 
 
-def main_for_backend(backend: BackendConfig) -> int:
-    parser = argparse.ArgumentParser(description=f"Verify examples end-to-end ({backend.name})")
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Verify examples end-to-end (zig)")
     parser.add_argument(
         "--examples-dir",
         default=str(ROOT / "examples"),
@@ -260,19 +272,21 @@ def main_for_backend(backend: BackendConfig) -> int:
         default=default_jobs(),
         help="Parallel verification workers (1..8)",
     )
+    return parser.parse_args()
 
-    args = parser.parse_args()
+
+def run_zig_verification() -> int:
+    args = _parse_args()
     try:
         jobs = validate_jobs(args.jobs)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
 
-    if backend.preflight is not None:
-        preflight_ok, preflight_err = backend.preflight()
-        if not preflight_ok:
-            print(preflight_err, file=sys.stderr)
-            return 2
+    zig_bin, zig_err = require_zig()
+    if zig_bin is None:
+        print(zig_err, file=sys.stderr)
+        return 2
 
     examples_dir = Path(args.examples_dir).resolve()
     fixtures_dir = Path(args.fixtures_dir).resolve()
@@ -282,13 +296,9 @@ def main_for_backend(backend: BackendConfig) -> int:
         print(f"No examples found in {examples_dir}", file=sys.stderr)
         return 2
 
-    cache_dir: Optional[Path] = None
-    managed_cache = False
-    if backend.build_args_with_cache is not None:
-        cache_dir, managed_cache = open_zig_cache()
-
+    cache_dir, managed_cache = open_zig_cache()
     try:
-        with tempfile.TemporaryDirectory(prefix=backend.temp_prefix) as tmp:
+        with tempfile.TemporaryDirectory(prefix="a7-e2e-") as tmp:
             build_dir = Path(tmp)
             if jobs == 1:
                 results = [
@@ -298,7 +308,7 @@ def main_for_backend(backend: BackendConfig) -> int:
                         build_dir=build_dir,
                         timeout=args.timeout,
                         update_golden=args.update_golden,
-                        backend=backend,
+                        zig_bin=zig_bin,
                         cache_dir=cache_dir,
                     )
                     for example in examples
@@ -313,20 +323,20 @@ def main_for_backend(backend: BackendConfig) -> int:
                                 build_dir=build_dir,
                                 timeout=args.timeout,
                                 update_golden=args.update_golden,
-                                backend=backend,
+                                zig_bin=zig_bin,
                                 cache_dir=cache_dir,
                             ),
                             examples,
                         )
                     )
     finally:
-        if managed_cache and cache_dir is not None:
+        if managed_cache:
             shutil.rmtree(cache_dir, ignore_errors=True)
 
-    passed, total = summarize(results, backend)
+    passed, total = summarize(results)
 
     if args.json_report:
-        payload = report_payload(results, backend, passed, total)
+        payload = report_payload(results, passed, total)
         report_path = Path(args.json_report)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")

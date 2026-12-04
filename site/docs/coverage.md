@@ -46,14 +46,14 @@ These findings are recorded with source programs and diagnostics in
 | array-addition | limited | [language/arrays-strings](../public/docs/language/arrays-strings.md) | Native probe verifies same-shape [2]f64 addition. This does not establish tensor broadcasting or every numeric array shape. |
 | slices | limited | [language/arrays-strings](../public/docs/language/arrays-strings.md) | Native probes verify half-open slicing, usize indexing, and slice .len. Full backing-storage lifetime enforcement remains incomplete. |
 | heap-fixed-arrays | unavailable | [language/arrays-strings](../public/docs/language/arrays-strings.md) | new [N]T is rejected; use stack arrays or supported slice operations. |
-| union-tags | unavailable | [language/aggregate-types](../public/docs/language/aggregate-types.md) | Tagged-union inspection is reserved and discriminant safety is incomplete. |
+| union-tags | limited | [language/aggregate-types](../public/docs/language/aggregate-types.md) | Tagged unions (union(tag)) support leading-dot match arms with non-string payload binding and ref non-nil proofs; full discriminant and lifetime safety remain incomplete. |
 | generics | limited | [language/generics](../public/docs/language/generics.md) | Concrete function/struct examples exist; composite and call-chain propagation are incomplete. |
-| type-sets | limited | [language/generics](../public/docs/language/generics.md) | Constraint syntax and semantic checks exist. A local @type_set alias passed semantics but failed Zig emission with unsupported TYPE_SET; native support is limited. |
+| type-sets | limited | [language/generics](../public/docs/language/generics.md) | Predefined sets (Numeric, Integer, Float, Signed, Unsigned), inline @type_set(...) constraints, and file-scope @type_set aliases work at compile time and emit no Zig; broader specialization remains limited. |
 | reference-passing | limited | [language/memory](../public/docs/language/memory.md) | Ordinary lvalues pass to ref parameters; nil proof required for heap refs. |
 | ownership | limited | [language/memory](../public/docs/language/memory.md) | Direct use-after-del checks do not establish full alias or lifetime enforcement. |
 | automatic-memory | planned | [language/memory](../public/docs/language/memory.md) | Automatic memory management is planned and not the current manual new/del model. |
 | file-modules | limited | [language/modules](../public/docs/language/modules.md) | Per-file scopes, underscore privacy, qualified types and struct literals emit one combined Zig file. Import aliases stay local; imported generic function values retain checking gaps. |
-| selected-imports | unavailable | [language/modules](../public/docs/language/modules.md) | Resolver metadata is not runnable backend support. |
+| selected-imports | limited | [language/modules](../public/docs/language/modules.md) | Selected imports (import "m" { A, B }) bind public names from file or stdlib modules; import aliases stay local to their file. |
 | using-import | unavailable | [language/modules](../public/docs/language/modules.md) | Not a supported public executable import workflow. |
 | concurrency | planned | [language/builtins](../public/docs/language/builtins.md) | No implemented public concurrency model. |
 | collections | planned | [language/builtins](../public/docs/language/builtins.md) | Collection modules remain planned; canonical prelude Option(T) and Result(T, E) are available. |
@@ -110,7 +110,7 @@ These findings are recorded with source programs and diagnostics in
 | 7. Generics | limited | [language/generics](../public/docs/language/generics.md) | Documented with current implementation restrictions; SPEC prose alone is not native execution evidence. |
 | 7.1 Generic System Design | limited | [language/generics](../public/docs/language/generics.md) | Documented with current implementation restrictions; SPEC prose alone is not native execution evidence. |
 | 7.2 Generic Types | limited | [language/generics](../public/docs/language/generics.md) | Documented with current implementation restrictions; SPEC prose alone is not native execution evidence. |
-| 7.3 Type Sets and Constraints | limited | [language/generics](../public/docs/language/generics.md) | Semantic type-set constraints exist, but a local @type_set alias fails codegen with unsupported TYPE_SET. Parser/semantic support is not native support. |
+| 7.3 Type Sets and Constraints | limited | [language/generics](../public/docs/language/generics.md) | Predefined type sets, inline @type_set constraints, file-scope @type_set aliases, and minimal where conjunctions work at compile time without emitting Zig; richer predicates and deep specialization remain limited. |
 | 7.4 Generic Specialization | limited | [language/generics](../public/docs/language/generics.md) | Documented with current implementation restrictions; SPEC prose alone is not native execution evidence. |
 | 8. Memory Management | limited | [language/memory](../public/docs/language/memory.md) | Documented with current implementation restrictions; SPEC prose alone is not native execution evidence. |
 | 8.1 Stack Allocation | limited | [language/memory](../public/docs/language/memory.md) | Documented with current implementation restrictions; SPEC prose alone is not native execution evidence. |
@@ -221,7 +221,7 @@ These findings are recorded with source programs and diagnostics in
 | uint | unavailable | [language/builtins](../public/docs/language/builtins.md) | Lexically reserved, but rejected as a public integer alias; choose explicit width. |
 | union | limited | [language/aggregate-types](../public/docs/language/aggregate-types.md) | Reserved lexer keyword; executable use follows the linked topic restrictions. |
 | usize | limited | [language/types](../public/docs/language/types.md) | Reserved lexer keyword; executable use follows the linked topic restrictions. |
-| where | unverified | [language/generics](../public/docs/language/generics.md) | Lexer reserves this spelling; it is not recommended here as a qualified native-execution form. |
+| where | limited | [language/generics](../public/docs/language/generics.md) | Opens minimal generic constraint conjunctions (where T: Numeric, U: Float) on functions, structs, and unions; richer predicates are unsupported. |
 | while | limited | [language/control-flow](../public/docs/language/control-flow.md) | Reserved lexer keyword; executable use follows the linked topic restrictions. |
 | cast | limited | [language/builtins](../public/docs/language/builtins.md) | Context-sensitive cast syntax, not a keyword. |
 | const | unavailable | [language/builtins](../public/docs/language/builtins.md) | Not a current public declaration keyword or executable operation; specification mentions do not confer support. |
@@ -471,16 +471,18 @@ These findings are recorded with source programs and diagnostics in
 | tensor_maxpool2d | planned | [language/arrays-strings](../public/docs/language/arrays-strings.md) | Proposed API preserved in docs/design/array-programming.md; no current executable implementation. |
 | tensor_to_f32 | planned | [language/arrays-strings](../public/docs/language/arrays-strings.md) | Proposed API preserved in docs/design/array-programming.md; no current executable implementation. |
 | tensor_to_i32 | planned | [language/arrays-strings](../public/docs/language/arrays-strings.md) | Proposed API preserved in docs/design/array-programming.md; no current executable implementation. |
-| 4.2.1 Untyped numeric constants | limited | [language/types](../public/docs/language/types.md) | Approved P-TYP contract with implementation and release verification in progress; exact-value fitting per SPEC, not yet fully verified. |
+| 4.2.1 Untyped numeric constants | limited | [language/types](../public/docs/language/types.md) | Exact-fit constant evaluation (L61) computes exact values before destination fitting and enforces SPEC Appendix C limits C3-C10; C11 emission qualification and forward global typing remain open. |
 | Nested functions | limited | [language/functions](../public/docs/language/functions.md) | Capture-free nested functions can be called or returned as function values. Reading an enclosing local or parameter is rejected during code generation with exit 7. |
 
 ## Reference excerpt integration check
 
-On 2026-09-19, the [combined reference smoke program](evidence/reference-smoke.a7)
+On 2026-09-19, the combined reference smoke program (`evidence/reference-smoke.a7`,
+pruned from the working tree and preserved in git history)
 passed A7 compilation, native Zig compilation, and execution. It covers typed
 mutable declarations, nested arrays, loops, primitive casting, reference
 mutation, union initialization, and concrete generic functions and structs.
-[Commands and observed output](evidence/reference-smoke.txt) record the result.
+Commands and observed output (`evidence/reference-smoke.txt`, git history)
+record the result.
 
 The first native build rejected an unused local constant. The checked source
 consumes that constant and then passes. Code fragments in the reference pages

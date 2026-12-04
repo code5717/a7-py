@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
 import subprocess
 import sys
-import json
-import shutil
 from pathlib import Path
 
 import pytest
+
+from conftest import shared_zig_cache
 
 pytestmark = pytest.mark.zig
 
@@ -20,21 +23,15 @@ def example_count() -> int:
     return len(list((PROJECT_ROOT / "examples").glob("*.a7")))
 
 
-def has_zig() -> bool:
-    try:
-        result = subprocess.run(
-            ["zig", "version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return result.returncode == 0
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return False
+def _zig_env(zig: str) -> dict[str, str]:
+    return dict(
+        os.environ,
+        A7_TEST_ZIG=zig,
+        A7_TEST_ZIG_CACHE=str(shared_zig_cache()),
+    )
 
 
-@pytest.mark.skipif(not has_zig(), reason="zig not installed")
-def test_examples_end_to_end_outputs_match_goldens(tmp_path: Path) -> None:
+def test_examples_end_to_end_outputs_match_goldens(tmp_path: Path, zig: str) -> None:
     report_path = tmp_path / "zig-e2e-report.json"
     result = subprocess.run(
         [sys.executable, str(VERIFY_SCRIPT), "--json-report", str(report_path)],
@@ -42,6 +39,7 @@ def test_examples_end_to_end_outputs_match_goldens(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         timeout=180,
+        env=_zig_env(zig),
     )
     combined = (result.stdout or "") + (result.stderr or "")
     assert result.returncode == 0, combined
@@ -61,8 +59,7 @@ def test_examples_end_to_end_outputs_match_goldens(tmp_path: Path) -> None:
         assert item["error"] == ""
 
 
-@pytest.mark.skipif(not has_zig(), reason="zig not installed")
-def test_examples_verifier_fails_when_golden_fixture_is_missing(tmp_path: Path) -> None:
+def test_examples_verifier_fails_when_golden_fixture_is_missing(tmp_path: Path, zig: str) -> None:
     examples_dir = tmp_path / "examples"
     fixtures_dir = tmp_path / "fixtures"
     examples_dir.mkdir()
@@ -82,6 +79,7 @@ def test_examples_verifier_fails_when_golden_fixture_is_missing(tmp_path: Path) 
         capture_output=True,
         text=True,
         timeout=180,
+        env=_zig_env(zig),
     )
 
     combined = (result.stdout or "") + (result.stderr or "")

@@ -28,7 +28,8 @@ publishes packages.
 
 The compiler gate covers release version and mutation target checks; Zig-free
 source compile checks (`verify_sources_check.py`); tokenizer, parser, semantic,
-and codegen tests; example E2E runs; debug, release, and fast native artifacts;
+and codegen tests; debug, release, and fast native example builds and golden
+E2E checks (`build_examples.py`); the bench performance check (`bench_perf.py`);
 the CLI error-stage matrix; docs style; secrets scanning; packaging; and
 clean-venv wheel and sdist installs (pass `--no-zig` or `--fast` to
 `./run_all_tests.sh` locally when Zig is absent). Installed binaries must build

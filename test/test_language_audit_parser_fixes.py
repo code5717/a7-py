@@ -6,7 +6,6 @@ The native control proves multiline array elements survive the complete pipeline
 
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 

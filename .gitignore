@@ -27,5 +27,6 @@ skills-lock.json
 
 # Local test caches
 .pytest_cache/
+*.mutantbak
 site/dist/
 site/node_modules/

@@ -1,8 +1,6 @@
 """Track 1 alias holes: exact array elements, selected-holder sync, joined nil-write."""
 
-import pytest
-
-from conftest import expect_exit, expect_ok
+from conftest import expect_exit
 from native_profiles import same_output_in_every_profile
 
 IO = 'io :: import "std/io"\n'

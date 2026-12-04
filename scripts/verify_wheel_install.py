@@ -22,7 +22,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from zig_toolchain import require_zig  # noqa: E402
+from zig_toolchain import EXPECTED_ZIG_VERSION, require_zig  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -121,7 +121,7 @@ def verify_wheel(wheel: Path) -> None:
             raise RuntimeError(f"installed CLI version disagrees with wheel metadata: {version.stdout!r}")
         doctor = run_cmd([str(a7_cli), "doctor"], cwd=work, env=env)
         qualified = sys.version_info[:2] == (3, 13) and sys.platform == "linux" and platform.machine() == "x86_64"
-        if doctor.returncode != (0 if qualified else 2) or "Zig 0.17.1:" not in doctor.stdout:
+        if doctor.returncode != (0 if qualified else 2) or f"Zig {EXPECTED_ZIG_VERSION}:" not in doctor.stdout:
             raise RuntimeError(f"installed CLI doctor failed: {doctor.stdout}\n{doctor.stderr}")
         if not qualified and "outside the V1 qualification target" not in doctor.stderr:
             raise RuntimeError("installed CLI doctor omitted the unsupported-environment diagnostic")
@@ -173,7 +173,7 @@ main :: fn() {
             raise RuntimeError(f"installed CLI token mode did not emit JSON: {exc}") from exc
 
         if payload.get("schema_version") != "3.0" or payload.get("status") != "ok":
-            raise RuntimeError(f"installed CLI JSON payload is not an ok v2 response: {payload!r}")
+            raise RuntimeError(f"installed CLI JSON payload is not an ok v3 response: {payload!r}")
 
         before_check = set(work.rglob("*"))
         checked = run_cmd([str(a7_cli), "check", str(program), "--format", "json"], cwd=work, env=env)

@@ -1,4 +1,4 @@
-// L67 candidate, unqualified. External input: one ASCII byte plus newline.
+// External input: one ASCII byte plus newline.
 // Capacity-three manual LRU proxy with named references, no reference container.
 // Three initial empty records; misses free the selected record before replacement.
 // No actual growable-container or automatic-memory semantics are assumed.

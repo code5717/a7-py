@@ -34,7 +34,6 @@ class TestUnicodeStrings:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -56,7 +55,6 @@ class TestUnicodeStrings:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -77,7 +75,6 @@ class TestUnicodeStrings:
             s4 := "start\t\n  middle  \n\tend"
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -107,11 +104,10 @@ class TestCommentEdgeCases:
         // End comment
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
-    def test_nested_block_comments(self):
+    def test_deeply_nested_block_comments(self):
         """Test deeply nested block comments."""
         code = """
         main :: fn() {
@@ -128,7 +124,6 @@ class TestCommentEdgeCases:
             y := 10
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -154,7 +149,6 @@ class TestCommentEdgeCases:
             actual := 42
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -182,7 +176,6 @@ class TestLongAndComplexCode:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -197,7 +190,6 @@ class TestLongAndComplexCode:
             url := "https://www.example.com/api/v1/resources/items/12345/subitems/67890/details?param1=value1&param2=value2&param3=value3&format=json"
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -227,7 +219,6 @@ class TestLongAndComplexCode:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -245,7 +236,6 @@ class TestLongAndComplexCode:
             value := obj.method1().method2().method3().method4().method5().field.nested.data
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -278,7 +268,6 @@ class TestAmbiguousSyntax:
             result := process(Option(i32), value)
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -316,7 +305,6 @@ class TestAmbiguousSyntax:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -343,7 +331,6 @@ class TestAmbiguousSyntax:
             values: [3]i32 = [-1, -2, -3]
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -376,7 +363,6 @@ class TestBoundaryValues:
             precise := 0.123456789 + 0.000000001
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -411,7 +397,6 @@ class TestBoundaryValues:
             tensor_3d: [10][10][10]i32
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -451,7 +436,6 @@ class TestUnusualButValidPatterns:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -490,7 +474,6 @@ class TestUnusualButValidPatterns:
         }
         """
         # Parse code
-        # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
 
@@ -521,7 +504,6 @@ class TestUnusualButValidPatterns:
             "string"
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM
@@ -557,7 +539,6 @@ class TestUnusualButValidPatterns:
             maximum_retry_attempts_before_failure := 3
         }
         """
-        # Parse code
         # Parse code
         result = parse_a7(code)
         assert result.kind == NodeKind.PROGRAM

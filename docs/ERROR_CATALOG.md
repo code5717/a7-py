@@ -2,9 +2,12 @@
 
 Diagnostic enum codes and common non-enum failures: stage, exit code, span,
 trigger, fix. Enum membership does not guarantee a reachable public-source error.
-Counts: 21 tokenizer + 37 semantic + 36 type = 94 enum codes, plus ad-hoc
-`ParseError`, `CodegenError`, `ImportError`, entry-point, and internal rows.
-Exits live in `a7/compile.py` (`ExitCode`); messages and hints in `a7/errors.py`.
+Counts: 21 tokenizer + 37 semantic + 36 type = 94 enum codes, plus
+`SafetyError` (`a7/proof_discharge.py`, subclass of `TypeCheckError` emitted
+with JSON schema 3.0 `type: "SafetyError"`) and ad-hoc `ParseError`,
+`CodegenError`, `ImportError`, entry-point, and internal rows. Exits live in
+`a7/compile.py` (`ExitCode`); messages and hints in `a7/errors.py` and
+`a7/proof_discharge.py`.
 
 | Stage | Exit | Category |
 | --- | --- | --- |
@@ -139,6 +142,7 @@ test_parser_error_handling_improvements, `mmod` = test_multi_file_modules,
 | Code | Stage:exit | Span | Trigger → fix | Pin |
 | --- | --- | --- | --- | --- |
 | `ParseError` | parse:5 | yes, D1 | `fn( {` → complete the syntax at the span | matrix, pedge, pins |
+| `SafetyError` (proof obligations; JSON `type: "SafetyError"`) | semantic:6 | yes, D1 | unproven `cast`, divisor, index/slice bound, `ref` non-nil, move/del, or uninit fn-ptr (`a7/proof_discharge.py`, `a7/compile.py`) → add guard or prove invariant | sem |
 | `CodegenError` array-binary (6 forms) | codegen:7 | yes, D1 | array op without fixed arrays → use fixed-size arrays | - |
 | `CodegenError` type-emission (7 forms) | codegen:7 | yes except missing node/leaf, D1/D0 | unresolvable/generic-less type → give env or concrete type | - |
 | `CodegenError` approval (cast, safety) | codegen:7 | yes, D1 | unapproved op → pass semantic/safety first | - |

@@ -91,16 +91,18 @@ Sources and outputs are recorded in [reference-probes.json](reference-probes.jso
 | Literal, alternative, and range match patterns | A7 exit 0, Zig run exit 0, stdout `range` |
 | Slice indexing/length, fixed-array addition, character-slice iteration | A7 exit 0, Zig run exit 0, stdout lines `20 2`, `4 6`, `A 1` |
 | Zero-initialized fixed array and nested array literal | A7 exit 0, Zig run exit 0, stdout `0 3` |
-| Direct `string.len` access | A7 exit 6, field access on non-struct `string` |
+| Direct `string.len` access | Historical (2026-09-19): A7 exit 6, field access on non-struct `string` (later enabled via L81 as read-only `usize` byte length) |
 | Scalar-fill fixed-array initialization | A7 exit 6, array/scalar type mismatch |
 | Top-level local `@type_set` alias | Historical (2026-09-19): A7 exit 7, unsupported `TYPE_SET` codegen node (later repaired; compile-time aliases now emit no Zig in `test/test_type_set_aliases.py`) |
 | Predefined `Numeric` generic constraint | A7 exit 0, Zig run exit 0, stdout `42` |
 | Inline `@type_set(i32, i64)` generic constraint | A7 exit 0, Zig run exit 0, stdout `42` |
 
-Unsupported claims from earlier specs (scalar-fill arrays and direct
-`string.len`) were removed from the reference pages. At the time of this audit,
-local `@type_set` aliases failed codegen while predefined and inline constraints
-worked; a later compiler fix resolved `@type_set` aliases (`test/test_type_set_aliases.py`).
+At that 2026-09-19 snapshot, scalar-fill arrays and direct `string.len` were
+rejected and removed from the reference pages; decision L81 later enabled
+read-only `string.len` while scalar-fill arrays remain rejected. At the time of
+this audit, local `@type_set` aliases failed codegen while predefined and inline
+constraints worked; a later compiler fix resolved `@type_set` aliases
+(`test/test_type_set_aliases.py`).
 
 `python3 scripts/check_docs_style.py` passed after those edits, and local links
 in the guides were checked against Markdown targets and repository files.

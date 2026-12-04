@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared CLI error-stage audit helpers."""
 
 from __future__ import annotations

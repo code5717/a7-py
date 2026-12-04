@@ -6,8 +6,7 @@ to ensure the parser is robust.
 """
 
 import pytest
-from a7.parser import parse_a7, Parser
-from a7.tokens import Tokenizer
+from a7.parser import parse_a7
 from a7.ast_nodes import NodeKind, BinaryOp
 from a7.errors import ParseError
 

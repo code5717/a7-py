@@ -7,26 +7,25 @@ evidence. [Status](../STATUS.md) tracks implemented behavior and gaps.
 
 | Need | Start here |
 | --- | --- |
-| Continue the compiler work | [CPU/compiler continuation prompt](goal-prompt.md) |
-| Read the latest dated handoff | [October 19 handoff](HANDOFF-2026-10-19.md) |
-| Read the preceding handoff | [October 18 handoff](HANDOFF-2026-10-18.md) |
+| Read the latest dated handoff | [October 19 handoff](handoffs/HANDOFF-2026-10-19.md) |
+| Read the preceding handoff | [October 18 handoff](handoffs/HANDOFF-2026-10-18.md) |
+| Browse all dated handoffs | [Dated handoffs index](handoffs/README.md) |
 | Check an approval and its exact limits | [Decision ledger](decisions.md) |
 | Check current enforcement | [Safety contract](../SAFETY_CONTRACT.md) |
 | Find verification and packaging commands | [Release checklist](../RELEASE.md) |
-| Run feature-specific Claude audits | [Claude review protocol](claude-feature-reviews.md) |
 
 [Decision L73](decisions.md#full-v1-completion-boundary-2026-10-07) defines
 the V1 publication requirements, including evidence of GPU execution.
 [Decision L75](decisions.md#gpu-execution-deferred-for-zig-research-2026-10-07)
-defers GPU execution work. The continuation prompt and roadmap define the
-active CPU/compiler scope and review limits.
+defers GPU execution work. The [delivery roadmap](delivery-roadmap.md) defines
+the active CPU/compiler scope and completion criteria.
 
 ## Proposals and research
 
 | Need | Start here |
 | --- | --- |
 | Prepare or review a proposal | [Decision packets](packets/README.md) |
-| Study the proposed automatic-memory design | [Memory plan](memory.md) |
+| Study the proposed automatic-memory design | [Memory plan](memory.md) and [brainstorm record](memory-brainstorm.md) |
 | Find advisory studies | [Research index](research/README.md) |
 | Trace ideas from other languages | [Language inspirations](../inspirations.md) |
 
@@ -39,7 +38,7 @@ describe the checks and evidence required for release qualification.
 | --- | --- |
 | Current todos and dispositions | [Status](../STATUS.md) and [delivery roadmap](delivery-roadmap.md) |
 | User decisions | [Decision ledger](decisions.md), with the user's wording and scope |
-| Session evidence | Dated `HANDOFF-<date>.md` files. Preserve prior snapshots and record new progress in Status and the roadmap. |
+| Session evidence | Dated files under [`handoffs/`](handoffs/README.md). Preserve prior snapshots and record new progress in Status and the roadmap. |
 | Advisory research | [Plan research](research/README.md). Label proposals, approved behavior, and observed implementation. |
 | Scratch and raw evidence | `tmp/<topic>-YYYY-MM-DD/`. Preserve every path the docs cite. |
 
@@ -48,8 +47,12 @@ describe the checks and evidence required for release qualification.
 The [archived plan](archive/v1-plan-before-2026-10-16.md) preserves the plan
 started on 2026-09-15, including dated probes and proposed work tracks.
 Related records include the [execution record](execution.md),
+[fix-program plans](fix-program/README.md),
 [language audit checklist](audit/language-audit-checklist.md), and
-[historical open items](audit/open-items.md).
+[historical open items](audit/open-items.md). Earlier dated handoffs:
+[2026-09-20](handoffs/HANDOFF-2026-09-20.md), [2026-10-02](handoffs/HANDOFF-2026-10-02.md),
+[2026-10-09](handoffs/HANDOFF-2026-10-09.md), [2026-10-16](handoffs/HANDOFF-2026-10-16.md),
+and [2026-10-17](handoffs/HANDOFF-2026-10-17.md).
 
 The links below preserve the section anchors used in earlier citations. Use
 the ledger and roadmap to check the current disposition of an archived item.

@@ -9,7 +9,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from error_stage_common import (
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from error_stage_common import (  # noqa: E402
     ALL_MODES,
     AuditResult,
     audit_payload,

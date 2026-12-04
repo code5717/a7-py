@@ -7,7 +7,7 @@ The GLM subreviews are advisory. Their claims below were independently checked a
 - Mixed-width arithmetic: inferred `c := a + b` for `i8` and `i64` builds because Zig infers the wider type. Explicit `c: i8 = a + b` passes A7 but fails Zig with `expected type i8, found i64`. The type checker returns the left operand type at `a7/passes/type_checker.py:1249`. The original subreview's inferred-binding reproduction did not establish its claimed build failure.
 - Nested recursion: an unused nested self-calling function passes A7 and Zig, establishing a gap in the source recursion ban. Calling it from its enclosing function fails A7 type checking with exit 6. Reachable recursion and runtime stack overflow are not established by this case. The validator collects top-level functions at `a7/passes/semantic_validator.py:501`.
 
-Sources, compiler output, emitted Zig, and build diagnostics are in [controller evidence](glm-5.3-language-controller-evidence/).
+Sources, compiler output, emitted Zig, and build diagnostics were archived in `glm-5.3-language-controller-evidence/` (pruned from the working tree; preserved in git history).
 
 ## Qualifications and rejected overclaims
 

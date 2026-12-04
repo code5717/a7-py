@@ -103,8 +103,8 @@ Snapshot `04330ece` combined the iterative components below, passing 3,602 tests
 failed the secrets check because the frozen snapshot lacked Git metadata; adding
 an exact-manifest index let secrets and all remaining release checks pass on the
 unchanged source. V1 remains incomplete. See the
-[qualification record](audits/2026-10-07/qualification.md) and
-[follow-up record](audits/2026-10-07/iterative-followup-verification.json).
+[qualification record](audits/2026-10-07/qualification.md) and follow-up record
+(`audits/2026-10-07/iterative-followup-verification.json`, pruned to Git history).
 
 | Component | Snapshot SHA256 prefix | Verification scope |
 | --- | --- | --- |

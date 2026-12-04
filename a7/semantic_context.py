@@ -6,20 +6,10 @@ loop depth, defer statements, and generic instantiations.
 """
 
 from dataclasses import dataclass, field
-from typing import Optional, List, Dict, Set
-from enum import Enum, auto
+from typing import Optional, List, Dict
 
 from a7.types import Type, GenericParamType
 from a7.ast_nodes import ASTNode
-
-
-class ContextKind(Enum):
-    """Types of semantic contexts."""
-    GLOBAL = auto()
-    FUNCTION = auto()
-    LOOP = auto()
-    BLOCK = auto()
-    DEFER = auto()
 
 
 @dataclass
@@ -127,55 +117,6 @@ class SemanticContext:
         """Check if current function has a return statement."""
         return self.current_function.has_return if self.current_function else False
 
-    # Generic context management
-
-    def add_generic_param(self, name: str, param_type: GenericParamType) -> None:
-        """
-        Add a generic parameter to current function context.
-
-        Args:
-            name: Parameter name (without $)
-            param_type: The generic parameter type
-        """
-        if self.current_function:
-            self.current_function.generic_params[name] = param_type
-
-    def get_generic_param(self, name: str) -> Optional[GenericParamType]:
-        """
-        Get a generic parameter from current function context.
-
-        Args:
-            name: Parameter name (without $)
-
-        Returns:
-            Generic parameter type if found, None otherwise
-        """
-        if self.current_function:
-            return self.current_function.generic_params.get(name)
-        return None
-
-    def instantiate_generic(self, param_name: str, concrete_type: Type) -> None:
-        """
-        Record a generic type instantiation.
-
-        Args:
-            param_name: Generic parameter name
-            concrete_type: Concrete type being instantiated
-        """
-        self.generic_instantiations[param_name] = concrete_type
-
-    def get_instantiated_type(self, param_name: str) -> Optional[Type]:
-        """
-        Get the concrete type for a generic parameter.
-
-        Args:
-            param_name: Generic parameter name
-
-        Returns:
-            Concrete type if instantiated, None otherwise
-        """
-        return self.generic_instantiations.get(param_name)
-
     # Loop context management
 
     def enter_loop(self, label: Optional[str] = None) -> None:
@@ -270,10 +211,6 @@ class SemanticContext:
         self.defer_stack = [d for d in self.defer_stack if d.scope_depth != scope_depth]
         return defers_at_depth
 
-    def get_defer_count(self) -> int:
-        """Get number of active defer statements."""
-        return len(self.defer_stack)
-
     # Error tracking
 
     def add_error(self, message: str) -> None:
@@ -284,14 +221,6 @@ class SemanticContext:
             message: Error message
         """
         self.errors.append(message)
-
-    def has_errors(self) -> bool:
-        """Check if any errors have been recorded."""
-        return len(self.errors) > 0
-
-    def get_errors(self) -> List[str]:
-        """Get all recorded errors."""
-        return self.errors.copy()
 
     def clear_errors(self) -> None:
         """Clear all recorded errors."""
@@ -338,41 +267,6 @@ class SemanticContext:
             if not self.find_loop_by_label(label):
                 self.add_error(f"Loop label '{label}' not found")
                 return False
-
-        return True
-
-    def validate_return(self, return_type: Optional[Type]) -> bool:
-        """
-        Validate that a return statement is allowed and has correct type.
-
-        Args:
-            return_type: Type of the return expression (None for void)
-
-        Returns:
-            True if return is valid, False otherwise
-        """
-        if not self.in_function():
-            self.add_error("'return' statement outside of function")
-            return False
-
-        expected = self.get_function_return_type()
-
-        # Void function
-        if expected is None:
-            if return_type is not None:
-                self.add_error(f"Cannot return value from void function")
-                return False
-            return True
-
-        # Non-void function
-        if return_type is None:
-            self.add_error(f"Function expects return type '{expected}', got void")
-            return False
-
-        # Type must match
-        if not return_type.is_assignable_to(expected):
-            self.add_error(f"Return type mismatch: expected '{expected}', got '{return_type}'")
-            return False
 
         return True
 

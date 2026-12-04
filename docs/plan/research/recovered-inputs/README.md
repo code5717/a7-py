@@ -18,7 +18,7 @@ source URLs for transformed or skipped notes, and next actions for skipped files
 Verbatim files have identical source and destination hashes. The manifest keeps
 provenance outside those files so the original bytes remain intact.
 
-[inventory.jsonl](inventory.jsonl) accounts for 1,791 files in the requested source
+`inventory.jsonl` (pruned from the working tree; preserved in Git history) accounted for 1,791 files in the requested source
 scope. Each row records a content classification, byte size, hash and disposition.
 Downloaded source material, scripts, generated compiler output and binaries were
 excluded. All files were read for hashing and content classification. Candidate

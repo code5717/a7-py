@@ -8,8 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 from a7.ast_preprocessor import ASTPreprocessor
 from a7.compile import A7Compiler, CompileMode, ExitCode, OutputFormat
 from conftest import expect_ok

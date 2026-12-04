@@ -87,10 +87,8 @@ failed publication tests, or broken internal links.
 - release version check (`verify_release_version.py`)
 - mutation target validation (`mutation_harness.py --validate`)
 - Zig-free source compile check (`verify_sources_check.py`)
-- tokenizer, parser, semantic, and Zig backend tests
-- full pytest suite (pass `--no-zig` or `--fast` locally to skip Zig checks)
-- Zig example E2E verification (`verify_examples_e2e.py`)
-- Zig debug, release, and fast artifact builds
+- full pytest suite covering tokenizer, parser, semantic, safety, and Zig backend tests (pass `--no-zig` or `--fast` locally to skip Zig checks)
+- Zig debug, release, and fast artifact builds (`build_examples.py --profile debug`, `release`, and `fast`)
 - bench performance check (`bench_perf.py`)
 - CLI error-stage matrix (`verify_error_stages.py`)
 - docs style check (`check_docs_style.py`)

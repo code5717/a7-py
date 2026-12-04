@@ -16,9 +16,8 @@ Tests are organized into categories matching these passes.
 import pytest
 from a7.parser import parse_a7
 from a7.ast_nodes import (
-    ASTNode, NodeKind, LiteralKind, BinaryOp, UnaryOp,
+    ASTNode, NodeKind, LiteralKind,
     create_program, create_function_decl, create_block,
-    create_literal, create_identifier, create_var_decl,
 )
 from a7.ast_preprocessor import ASTPreprocessor
 

@@ -6,6 +6,7 @@ and edge cases that should be handled more robustly.
 """
 
 import pytest
+from a7.ast_nodes import NodeKind
 from a7.parser import parse_a7, Parser
 from a7.tokens import Tokenizer
 from a7.errors import ParseError
@@ -298,7 +299,11 @@ class TestTypeAnnotationEdgeCases:
         for arr_type in ['["hello"]i32', "[true]i32", "[3.14]i32", "[-5]i32"]:
             source = f'test :: fn() {{ x: {arr_type} = 0 }}'
             # These parse as valid typed declarations; semantic analysis catches invalid sizes
-            parse_a7(source)  # Should not raise
+            program = parse_a7(source)
+            var_decl = program.declarations[0].body.statements[0]
+            assert var_decl.kind == NodeKind.VAR
+            assert var_decl.explicit_type.kind == NodeKind.TYPE_ARRAY
+            assert var_decl.explicit_type.size is not None
 
     def test_nested_array_type_edge_cases(self):
         """Test edge cases in nested array types."""

@@ -62,7 +62,7 @@ Hello, World!
 Build and keep a native executable:
 
 ```bash
-uv run a7 build examples/001_hello.a7 -o hello
+uv run a7 build examples/001_hello.a7 --output hello
 ./hello
 ```
 

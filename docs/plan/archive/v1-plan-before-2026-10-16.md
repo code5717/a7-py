@@ -19,8 +19,9 @@ decisions are in the [ledger](../decisions.md); evidence is in
 [historical open items](../audit/open-items.md) preserve the earlier audit coverage
 and findings. Current priorities live in STATUS and the delivery roadmap.
 
-The [CPU/compiler continuation prompt](../goal-prompt.md) includes the current
-GPU deferral, review models and worker limits.
+The retired continuation prompt previously captured GPU deferral, review models,
+and worker limits; current priorities and completion boundaries live in the
+[delivery roadmap](../delivery-roadmap.md) and [Status](../../STATUS.md).
 
 ## Where things go
 

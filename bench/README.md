@@ -58,9 +58,10 @@ and CV. L38 sets a separate 1.10 C-relative limit on runtime and live memory.
 
 The harness checks for stable stdout across runs. When it has a pinned hash, a
 mismatch fails the run. Each pin applies to its host. The tracked
-[`pins/cx89.json`](pins/cx89.json) covers ten of the suite's 17 workloads. It
-lacks entries for the seven memory workloads below, so `--gate` rejects it
-before building.
+[`pins/cx89.json`](pins/cx89.json) covers ten of the suite's 17 workloads and
+records Zig `0.16.0` (stale against the required Zig `0.17.1`). It also lacks
+entries for the seven memory workloads below, so `--gate` rejects it before
+building.
 
 ## Memory workloads
 

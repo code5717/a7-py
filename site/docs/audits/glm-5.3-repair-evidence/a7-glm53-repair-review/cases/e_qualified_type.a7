@@ -1,5 +1,0 @@
-sh :: import "./shm2"
-
-main :: fn() {
-    h: sh.Handle
-}

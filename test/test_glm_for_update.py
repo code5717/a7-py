@@ -1,6 +1,4 @@
 """A7 loop update statements discard results without changing control flow."""
-import sys
-from pathlib import Path
 
 import pytest
 

@@ -116,7 +116,7 @@ preamble `zig.py:177-221`, `_emit_new_expr` `:2202-2213`, `_visit_del`
 ## 6. Measurement plan: the 7 bench shapes
 
 `bench/mem_*.a7` (from `tmp/b-benchspec/`, counted-up, exact `result:` lines in
-`docs/plan/HANDOFF-2026-10-02.md`): shared (list alias write visibility),
+`docs/plan/handoffs/HANDOFF-2026-10-02.md`): shared (list alias write visibility),
 copy (snapshot independence + cost), cyclic (usize-edge graph build/teardown),
 returned (escape producer storage), cache (bounded eviction, flat memory),
 text (retained parse output), cleanup (open/close pairing under failure).

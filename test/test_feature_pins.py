@@ -11,14 +11,12 @@ test: both are accepted today (spec-drift findings, not pins).
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 import pytest
 
 from a7.compile import ExitCode
-from conftest import shared_zig_cache
 
 
 ROOT = Path(__file__).resolve().parents[1]

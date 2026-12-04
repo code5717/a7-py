@@ -4,7 +4,7 @@ Experimental A7 compiler and language reference. Start with the relevant pages b
 
 ## Getting started
 
-- [A7 documentation](https://code5717.github.io/a7-py/docs/index.md): An experimental systems language that compiles to Zig and native programs.
+- [A7 documentation](https://code5717.github.io/a7-py/docs/index.md): Explicit systems code compiled to Zig.
 - [Get started](https://code5717.github.io/a7-py/docs/start.md): Install the compiler, compile your first program, and diagnose setup failures.
 - [A7 tour](https://code5717.github.io/a7-py/docs/tour.md): Learn declarations, arrays, control flow, references, and generics through runnable examples.
 - [Examples](https://code5717.github.io/a7-py/docs/examples.md): Browse every checked-in A7 example with source, commands, output fixtures, and related reference topics.

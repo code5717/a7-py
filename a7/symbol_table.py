@@ -5,7 +5,7 @@ Manages scopes, symbol definitions, and name resolution.
 """
 
 from dataclasses import dataclass
-from typing import Optional, Dict, List, Any
+from typing import Optional, Dict, List
 from enum import Enum, auto
 
 from a7.types import Type
@@ -119,23 +119,6 @@ class Scope:
                 return symbol
             scope = scope.parent
         return None
-
-    def update_symbol(self, name: str, symbol: Symbol) -> bool:
-        """
-        Update an existing symbol in this scope.
-
-        Args:
-            name: Symbol name
-            symbol: New symbol data
-
-        Returns:
-            True if updated, False if symbol doesn't exist
-        """
-        if name not in self.symbols:
-            return False
-
-        self.symbols[name] = symbol
-        return True
 
     def get_all_symbols(self) -> Dict[str, Symbol]:
         """Get all symbols defined in this scope."""
@@ -256,43 +239,9 @@ class SymbolTable:
             return symbol if symbol is not None and symbol.kind != SymbolKind.MODULE else None
         return self.current_scope.lookup(name) or self.prelude_symbols.get(name) or self.identity_symbols.get(name)
 
-    def lookup_type(self, name: str) -> Optional[Type]:
-        """
-        Look up a symbol and return its type.
-
-        Args:
-            name: Symbol name
-
-        Returns:
-            Type if symbol found, None otherwise
-        """
-        symbol = self.lookup(name)
-        return symbol.type if symbol else None
-
-    def lookup_in_scope(self, name: str, scope: Scope) -> Optional[Symbol]:
-        """
-        Look up a symbol in a specific scope.
-
-        Args:
-            name: Symbol name
-            scope: Scope to search
-
-        Returns:
-            Symbol if found, None otherwise
-        """
-        return scope.lookup(name)
-
-    def get_current_scope(self) -> Scope:
-        """Get the current active scope."""
-        return self.current_scope
-
     def get_global_scope(self) -> Scope:
         """Get the global scope."""
         return self.global_scope
-
-    def is_global_scope(self) -> bool:
-        """Check if we're currently in the global scope."""
-        return self.current_scope == self.global_scope
 
     def get_scope_depth(self) -> int:
         """Get the current scope nesting depth (0 = global)."""
@@ -313,19 +262,6 @@ class SymbolTable:
             symbol.is_used = True
             return True
         return False
-
-    def get_unused_symbols(self, scope: Optional[Scope] = None) -> List[Symbol]:
-        """
-        Get all unused symbols in a scope (for warnings).
-
-        Args:
-            scope: Scope to check (default: current scope)
-
-        Returns:
-            List of unused symbols
-        """
-        target_scope = scope if scope else self.current_scope
-        return [s for s in target_scope.symbols.values() if not s.is_used]
 
     def dump(self, scope: Optional[Scope] = None, indent: int = 0) -> str:
         """
@@ -375,7 +311,6 @@ class ModuleTable:
         """Initialize empty module table."""
         self.modules: Dict[str, SymbolTable] = {}  # module_path -> symbol table
         self.aliases: Dict[str, str] = {}  # alias -> module_path
-        self.using_imports: List[str] = []  # modules imported with 'using'
         self.named_imports: Dict[str, str] = {}  # imported_name -> module_path
 
     def register_module(self, path: str, symbol_table: SymbolTable) -> None:
@@ -404,16 +339,6 @@ class ModuleTable:
 
         self.aliases[alias] = module_path
         return True
-
-    def add_using_import(self, module_path: str) -> None:
-        """
-        Add a using import: using import "io"
-
-        Args:
-            module_path: Module to import
-        """
-        if module_path not in self.using_imports:
-            self.using_imports.append(module_path)
 
     def add_named_import(self, name: str, module_path: str) -> bool:
         """
@@ -452,45 +377,6 @@ class ModuleTable:
             return None
 
         # Look up symbol in module's global scope
-        return module_symbols.get_global_scope().lookup_local(name)
-
-    def resolve_using_import(self, name: str) -> Optional[Symbol]:
-        """
-        Resolve a name from using imports.
-
-        Args:
-            name: Symbol name
-
-        Returns:
-            Symbol if found in any using import, None otherwise
-        """
-        for module_path in self.using_imports:
-            module_symbols = self.modules.get(module_path)
-            if module_symbols:
-                symbol = module_symbols.get_global_scope().lookup_local(name)
-                if symbol:
-                    return symbol
-
-        return None
-
-    def resolve_named_import(self, name: str) -> Optional[Symbol]:
-        """
-        Resolve a name from named imports.
-
-        Args:
-            name: Symbol name
-
-        Returns:
-            Symbol if found, None otherwise
-        """
-        module_path = self.named_imports.get(name)
-        if not module_path:
-            return None
-
-        module_symbols = self.modules.get(module_path)
-        if not module_symbols:
-            return None
-
         return module_symbols.get_global_scope().lookup_local(name)
 
     def get_module(self, path: str) -> Optional[SymbolTable]:

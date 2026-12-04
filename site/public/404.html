@@ -2,25 +2,69 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page not found · A7</title>
     <meta name="description" content="The requested A7 documentation page does not exist." />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#171819" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fcfbf9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/a7-py/favicon.svg" />
     <script>try{var t=localStorage.getItem('a7-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}</script>
     <link rel="stylesheet" href="/a7-py/assets/site.css" />
   </head>
-  <body>
+  <body data-slug="404">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <a class="brand" href="/a7-py/">
+            <svg class="brand-mark" width="26" height="26" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+              <rect width="64" height="64" rx="14" fill="#141416" />
+              <path d="M14 49 30 15h8l12 34h-8l-2.5-8H26.2L23 49h-9Zm14.8-15h8.6L34 23.4 28.8 34Z" fill="#f3ead7" />
+              <path d="M42 15h10L38 49h-7l11-34Z" fill="#d84a2b" />
+            </svg>
+            <span class="brand-name">A7</span>
+            <span class="brand-sub">Docs</span>
+          </a>
+        </div>
+        <div class="tools">
+          <a class="github-link" href="https://github.com/code5717/a7-py">GitHub</a>
+        </div>
+      </div>
+    </header>
     <main class="not-found">
-      <h1>Page not found</h1>
-      <p>This documentation URL does not exist. Check the address or open one of the pages below.</p>
-      <p>
-        <a href="/a7-py/">Documentation home</a> ·
-        <a href="/a7-py/start/">Get started</a> ·
-        <a href="/a7-py/language/">Language reference</a>
-      </p>
+      <div class="not-found-card">
+        <h1>404 — Page not found</h1>
+        <p class="not-found-lede">
+          This documentation URL does not exist or has moved. Jump back into the
+          A7 documentation using one of the destinations below.
+        </p>
+        <div class="not-found-grid">
+          <a class="not-found-tile" href="/a7-py/">
+            <strong>Documentation home</strong>
+            <span>Overview, quick start, and compiler pipeline.</span>
+          </a>
+          <a class="not-found-tile" href="/a7-py/start/">
+            <strong>Get started</strong>
+            <span>Install uv and Zig 0.17.1 and build your first program.</span>
+          </a>
+          <a class="not-found-tile" href="/a7-py/tour/">
+            <strong>Language tour</strong>
+            <span>Walk through structs, slices, refs, and generics.</span>
+          </a>
+          <a class="not-found-tile" href="/a7-py/language/">
+            <strong>Language reference</strong>
+            <span>Exact syntax, types, operators, and safety rules.</span>
+          </a>
+          <a class="not-found-tile" href="/a7-py/compiler/">
+            <strong>Compiler CLI</strong>
+            <span>Modes, JSON schema 3.0, build profiles, and exit codes.</span>
+          </a>
+          <a class="not-found-tile" href="/a7-py/status/">
+            <strong>Implementation status</strong>
+            <span>Current support matrix, known gaps, and roadmap.</span>
+          </a>
+        </div>
+      </div>
     </main>
   </body>
 </html>

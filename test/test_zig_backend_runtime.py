@@ -9,11 +9,8 @@ Set A7_TEST_ZIG to a Zig 0.17.1 binary or put zig on PATH. A missing Zig fails
 the tests.
 """
 
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 
 import pytest
 from conftest import build, compile_with_cli, run_piped

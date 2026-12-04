@@ -105,15 +105,17 @@ def test_pinned_float_congruence_via_exact_and_typed_ieee(tmp_path, zig):
     ledger = DischargeLedger()
 
     # Finite add: exact_constants participates (L61 exact rational).
+    # Independent IEEE-754 binary64 encoding of +3.0: sign=0, exp=1024 (0x400), frac=0x8000000000000.
     exact_value, category = _exact_constant("1.0 + 2.0")
     assert category is True
     assert exact_value == Fraction(3)
     bits = ieee_bits((exact_value, True), 64)
-    matched = bits == ieee_bits((Fraction(3), True), 64)
+    expected_f64_three_bits = 0x4008000000000000
+    matched = bits == expected_f64_three_bits
     record_congruence(
         ledger,
         "f64-add-finite",
-        f"exact_constants 1.0+2.0 bits={bits}",
+        f"exact_constants 1.0+2.0 bits={bits:#x} expected={expected_f64_three_bits:#x}",
         matched=matched,
     )
     assert matched

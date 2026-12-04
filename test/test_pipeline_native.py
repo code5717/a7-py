@@ -4,9 +4,6 @@ Set A7_TEST_ZIG to a Zig 0.17.1 binary or put zig on PATH. Missing tools fail
 explicitly. Compile-only binding checks never execute a generated binary.
 """
 
-import os
-from pathlib import Path
-import shutil
 import subprocess
 
 import pytest

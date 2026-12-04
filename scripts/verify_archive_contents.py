@@ -85,7 +85,7 @@ def main() -> int:
         action="append",
         default=[],
         metavar="PATTERN=COUNT",
-        help="Required regular-file glob with exact match count, e.g. 'release/zig/src/*.zig=38'.",
+        help="Required regular-file glob with exact match count, e.g. 'release/zig/src/*.zig=51'.",
     )
     args = parser.parse_args()
 

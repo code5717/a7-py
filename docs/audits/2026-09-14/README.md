@@ -61,7 +61,7 @@ unsupported completion claims or proposed fixes in those reports.
 | Memory safety | [Dedicated GLM review and corrected evidence](memory-safety-glm-review.md). Dedicated Codex CLI stopped at a provider safety filter without its requested report. Cybersecurity follow-up belongs to GLM. |
 | Cybersecurity | [Dedicated GLM report](security-glm-review.md), with coordinator reconciliation in [root-review.md](root-review.md). Preview evidence is local; deployed behavior and corrected dependency qualification remain unverified. |
 | Tests | [Codex test review](tests-codex-review.md), coordinator's additional exact-integer regression, GLM contract review |
-| Documentation preservation | [Cleanup report](docs-cleanup-report.md), [coordinator byte comparison](evidence/docs-preservation-coordinator.json), GLM contract review |
+| Documentation preservation | [Cleanup report](docs-cleanup-report.md), coordinator byte comparison (`evidence/docs-preservation-coordinator.json`, archived in Git history), GLM contract review |
 | Website | [Codex review](website-codex-review.md), [GLM review](website-glm-review.md), [reconciliation](website-reconciliation.md) |
 
 Nine independent GLM-5.3-Flash website reports cover
@@ -88,16 +88,18 @@ browser captures, assistive-technology checks or measured performance.
 
 ## Evidence and boundaries
 
-The [evidence directory](evidence/) contains both full-gate logs, regression output,
-site verification, source-preservation inventory, provider limitations and PDF
-extractions. The [reproduction directory](repros/) contains audit fixtures.
-Some fixtures intentionally violate safety requirements. They are evidence for
-compiler rejection checks, not examples to execute as native programs.
+Raw gate logs, regression output fixtures, raw JSON inventories, and extracted PDF text
+dumps previously stored under `evidence/` and `repros/` were pruned from the working tree
+(recoverable from Git history); [docs-cleanup-report.md](docs-cleanup-report.md) and
+the Markdown review reports retain the findings and boundaries. Some historical fixtures
+intentionally violated safety requirements to test compiler rejection rather than native
+execution.
 
-Seven historical pointer-syntax PDFs remain byte-preserved. Text extraction and
-PDF structural checks are recorded in [the inventory](evidence/pdf-inventory.json).
-Their old `.adr` and `.val` syntax proposals do not override current reference
-rules. Extracted content review is distinct from visual layout review.
+Seven historical pointer-syntax PDF renderings were removed in favor of the single
+inlined Markdown transcription at
+[POINTER_SYNTAX_ANALYSIS.md](../../archive/POINTER_SYNTAX_ANALYSIS.md) (with the raw
+PDFs and `evidence/pdf-inventory.json` recoverable from Git history). Their old `.adr`
+and `.val` syntax proposals do not override current reference rules.
 
 This audit does not establish remote CI success, published artifact correctness,
 cross-platform qualification, browser acceptance, or universal memory safety.

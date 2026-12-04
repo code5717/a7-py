@@ -7,7 +7,6 @@ builtin names (such as sqrt_f64); test/test_stdlib_call_resolution.py checks
 that a user function with such a name runs as written.
 """
 
-import pytest
 from a7.stdlib import StdlibRegistry, StdlibFunction, StdlibModule
 
 

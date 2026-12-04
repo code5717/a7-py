@@ -3,15 +3,12 @@ Compiler error types and exception classes with Rich formatting support.
 """
 
 import os
-from typing import Optional, Tuple, List
+from typing import Optional, List
 from dataclasses import dataclass, field
 from pathlib import Path
 from enum import Enum
 from rich.console import Console
-from rich.panel import Panel
-from rich.syntax import Syntax
 from rich.text import Text
-from rich import box
 from rich.rule import Rule
 
 
@@ -925,68 +922,6 @@ class ImportError(CompilerError):
     """Error resolving imports."""
 
     pass
-
-
-# Utility functions for error handling
-def create_error_handler(
-    filename: Optional[str] = None, source_code: Optional[str] = None
-):
-    """Create a convenient error handler for a specific file."""
-    source_lines = source_code.splitlines() if source_code else []
-
-    class ErrorHandler:
-        def __init__(self):
-            self.filename = filename
-            self.source_lines = source_lines
-
-        def tokenizer_error(
-            self, message: str, line: int, column: int, length: int = 1
-        ) -> TokenizerError:
-            """Create a TokenizerError with current file context."""
-            return TokenizerError.from_location(
-                message, line, column, length, self.filename, self.source_lines
-            )
-
-        def parse_error(
-            self, message: str, token=None, span: Optional[SourceSpan] = None
-        ) -> ParseError:
-            """Create a ParseError with current file context."""
-            if token:
-                return ParseError.from_token(
-                    message, token, self.filename, self.source_lines
-                )
-            elif span:
-                return ParseError(message, span, self.filename, self.source_lines)
-            else:
-                return ParseError(message, None, self.filename, self.source_lines)
-
-        def semantic_error(
-            self, message: str, token=None, span: Optional[SourceSpan] = None
-        ) -> SemanticError:
-            """Create a SemanticError with current file context."""
-            if token:
-                return SemanticError.from_token(
-                    message, token, self.filename, self.source_lines
-                )
-            elif span:
-                return SemanticError(message, span, self.filename, self.source_lines)
-            else:
-                return SemanticError(message, None, self.filename, self.source_lines)
-
-        def codegen_error(
-            self, message: str, token=None, span: Optional[SourceSpan] = None
-        ) -> CodegenError:
-            """Create a CodegenError with current file context."""
-            if token:
-                return CodegenError.from_token(
-                    message, token, self.filename, self.source_lines
-                )
-            elif span:
-                return CodegenError(message, span, self.filename, self.source_lines)
-            else:
-                return CodegenError(message, None, self.filename, self.source_lines)
-
-    return ErrorHandler()
 
 
 def display_error(

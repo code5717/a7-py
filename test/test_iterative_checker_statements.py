@@ -80,7 +80,6 @@ def test_deep_statements_reach_typed_leaf_and_restore_context(shape, invalid):
     assert len(checker.symbols.scope_stack) == 1
     assert not checker.context.loop_stack
     assert checker.context.current_function is None
-    assert not checker._nonnegative_vars
     assert not checker._nested_functions
 
 
@@ -133,33 +132,7 @@ def test_for_in_binding_types_and_scope_compile(tmp_path):
 }''', tmp_path, 6, 'Type mismatch')
 
 
-def test_fact_regions_preserve_branch_and_early_return_boundaries():
-    # Observe statement entry while retaining the real declaration/type checker.
-    # Numeric conversion safety itself belongs to the safety-pass tests.
-    class ObservedChecker(TypeCheckingPass):
-        def visit_var_decl(self, node):
-            observed[node.name] = set(self._nonnegative_vars)
-            super().visit_var_decl(node)
-
-    source = '''probe :: fn(x: i32) {
-if x >= 0 { positive: i32 = x } else { negative: i32 = x }
-outside: i32 = x
-{ if x < 0 { ret }; guarded: i32 = x }
-after_block: i32 = x
-}'''
-    program = Parser(Tokenizer(source).tokenize()).parse()
-    resolver = NameResolutionPass()
-    symbols = resolver.analyze(program)
-    assert not resolver.errors
-    observed = {}
-    checker = ObservedChecker(symbols)
-    checker.analyze(program)
-    assert not checker.errors
-    assert observed == {'positive': {'x'}, 'negative': set(), 'outside': set(),
-                        'guarded': {'x'}, 'after_block': set()}
-
-
-def test_leaf_exception_unwinds_protected_scopes_loops_and_facts(monkeypatch):
+def test_leaf_exception_unwinds_protected_scopes_and_loops(monkeypatch):
     # The injected leaf failure isolates traversal cleanup. Other tests check
     # actual leaf typing. No queued later statement may run after this failure.
     source = '''probe :: fn(x: i32) {
@@ -182,7 +155,6 @@ after: i32 = 0
     def fail_at_leaf(node):
         seen.append(node.name)
         if node.name == 'failure':
-            assert checker._nonnegative_vars == {'x'}
             assert len(checker.context.loop_stack) == 1
             raise LeafFailure('leaf')
         original(node)
@@ -197,29 +169,3 @@ after: i32 = 0
     assert seen == ['i', 'failure']
     assert tuple(symbols.scope_stack) == starting_scopes
     assert not checker.context.loop_stack
-    assert not checker._nonnegative_vars
-
-
-@pytest.mark.parametrize('legacy_list', [False, True])
-def test_match_body_list_does_not_gain_block_fact_learning(legacy_list):
-    class ObservedChecker(TypeCheckingPass):
-        def visit_var_decl(self, node):
-            observed[node.name] = set(self._nonnegative_vars)
-            super().visit_var_decl(node)
-
-    program = Parser(Tokenizer('''probe :: fn(x: i32) {
-match true { case _: { if x < 0 { ret }; value: i32 = x } }
-}''').tokenize()).parse()
-    case = program.declarations[0].body.statements[0].cases[0]
-    if legacy_list:
-        case.statements = case.statement.statements
-        case.statement = None
-    resolver = NameResolutionPass()
-    symbols = resolver.analyze(program)
-    assert not resolver.errors
-    observed = {}
-    checker = ObservedChecker(symbols)
-    checker.analyze(program)
-    assert not checker.errors
-    assert observed == {'value': set() if legacy_list else {'x'}}
-    assert len(symbols.scope_stack) == 1

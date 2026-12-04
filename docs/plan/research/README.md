@@ -31,23 +31,32 @@ compares implicit scalar loads with preserved reference identity, records curren
 compiler probes and revises P-REF. The behavior remains proposed.
 
 [Global constants and declaration order](global-constants-2026-09-20.md)
-compares A7, Odin, Zig, Go and Rust. L47 selects development of exact-fit
-untyped constants. The [revised packet](../packets/P-TYP-forward-globals.md)
-contains the proposed details. The
-[nonfinite baseline](untyped-nonfinite-baseline-2026-09-20.md) verifies existing
-typed routes to infinity and NaN. L47 now authorizes production implementation; verification remains open.
-The [first candidate review](untyped-candidate-2026-09-20/controller-review.md)
-records the isolated implementation, corpus comparison and confirmed gaps.
-The [numeric follow-up](untyped-candidate-followup-2026-09-20/controller-review.md)
-records fixes, independent verification and remaining implementation work.
-[Independent IEEE cases](untyped-ieee-acceptance-2026-09-20.md) define rounding
-requirements separately from the implementation. The
-[stored-bit verification](untyped-ieee-verification-2026-09-20/README.md)
-records the candidate's results and the observer's limits. The
-[final GLM code review](untyped-candidate-glm-2026-09-20/README.md) records findings
-and their disposition. The
-[GLM resource proposal](untyped-constant-resource-policy-2026-09-20.md) remains
-advisory and requires implementation and integration verification.
+compares A7, Odin, Zig, Go and Rust (`global-constants-evidence.json` pruned to
+Git history). L47 selects development of exact-fit untyped constants. The
+[revised packet](../packets/P-TYP-forward-globals.md) contains the proposed
+details. The [nonfinite baseline](untyped-nonfinite-baseline-2026-09-20.md)
+verifies existing typed routes to infinity and NaN (raw JSON baselines
+`untyped-constants-baseline-2026-09-20.json`,
+`untyped-constants-native-2026-09-20.json`,
+`untyped-exponent-baseline-2026-09-20.json`,
+`untyped-formatting-baseline-2026-09-20.json`,
+`untyped-intermediate-baseline-2026-09-20.json`,
+`untyped-rounding-baseline-2026-09-20.json`,
+`untyped-contexts-baseline-2026-09-20.json`,
+`untyped-corpus-baseline-2026-09-20.json`, and
+`untyped-nonfinite-baseline-2026-09-20.json` were pruned from the working tree
+and remain recoverable in Git history).
+L47 now authorizes production implementation; verification remains open. The
+[GLM proposal review](untyped-constants-glm-review-2026-09-20.md),
+[first candidate review](untyped-candidate-2026-09-20/controller-review.md),
+[numeric follow-up](untyped-candidate-followup-2026-09-20/controller-review.md),
+[independent IEEE cases](untyped-ieee-acceptance-2026-09-20.md),
+[stored-bit verification](untyped-ieee-verification-2026-09-20/README.md),
+[final GLM code review](untyped-candidate-glm-2026-09-20/README.md),
+[production acceptance review](untyped-production-2026-09-20/acceptance-review.md),
+[GLM resource proposal](untyped-constant-resource-policy-2026-09-20.md), and
+[resource-policy review evidence](untyped-resource-review-evidence-2026-09-20/README.md)
+record the candidate implementation, verification, and resource reviews.
 
 The [GLM memory and security reconciliation](memory/research-status-2026-09-20-glm.md)
 separates recorded safety evidence from current decisions. The
@@ -73,13 +82,16 @@ value above human value.
 | [hardware-export](hardware-export/README.md) | Compiling software into hardware: HLS, hardware construction languages, the hardware/software split | written |
 | [ir](ir/README.md) | An intermediate representation for A7: the design space, and a concrete proposal | not started |
 
-Two single reports sit outside the programmes:
-[bend-for-a7.md](bend-for-a7.md) (what A7 might take from Bend 2, with the
-Bend analysis in [comparative/bend.md](../../lang-safety/comparative/bend.md)),
-[modules-odin-zig-go.md](modules-odin-zig-go.md), and
-[cpu-memory-dop.md](cpu-memory-dop.md) (CPU memory path, mmap weight loading,
-and data-oriented programming for model inference, with a7 gaps and phased
-proposals).
+Standalone reports outside the programmes:
+
+- [bend-for-a7.md](bend-for-a7.md): what A7 might take from Bend 2 (paired with [comparative/bend.md](../../lang-safety/comparative/bend.md))
+- [modules-odin-zig-go.md](modules-odin-zig-go.md): module systems comparison
+- [cpu-memory-dop.md](cpu-memory-dop.md): CPU memory path, mmap weight loading, and data-oriented programming for model inference
+- [cpu-ai-contract-boundaries.md](cpu-ai-contract-boundaries.md): CPU AI contract boundaries
+- [autodiff-transitions.md](autodiff-transitions.md): autodiff tape and gradient transitions
+- [concurrency-transitions.md](concurrency-transitions.md): concurrency transition contract draft
+- [consuming-results.md](consuming-results.md): consuming result payloads
+- [zig-free-features.md](zig-free-features.md): features inherited from Zig and what a future x86 backend must reproduce
 
 ## 2026-09-14 research reports
 
@@ -161,3 +173,8 @@ these inputs were produced.
   rechecked for the plan.
 - The language reports accessed sources on 2026-09-16. Each labels claims that
   come from DeepWiki, search snippets or its own inference.
+- All Markdown research reports and summaries remain in place. Raw probe
+  archives (`.tar.gz`), JSONL inventories/transcripts (`.jsonl`), and raw
+  non-Markdown baseline/probe dumps in `untyped-*-2026-09-20` (and the JSON
+  baselines listed above) were pruned from the working tree to keep docs clean
+  and remain recoverable from Git history before this cleanup.

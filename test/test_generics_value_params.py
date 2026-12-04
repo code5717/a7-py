@@ -24,7 +24,6 @@ from a7.passes.type_checker import TypeCheckingPass
 from a7.errors import CompilerError
 from conftest import (
     expect_exit,
-    expect_ok,
     failure_text,
     parse_program,
     run_semantic_analysis_strict as run_semantic_analysis,

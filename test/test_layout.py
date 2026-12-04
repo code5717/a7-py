@@ -197,3 +197,18 @@ main :: fn() {
 """
     got = layouts_for(tmp_path, source)
     assert got == {}
+
+
+def test_layout_helpers_have_valid_type_hints():
+    import typing
+    import a7.layout as layout_module
+
+    for helper in (
+        layout_module._tag_layout,
+        layout_module._enum_layout,
+        layout_module._union_layout,
+        layout_module._leaf_layout,
+        layout_module._base_layout,
+    ):
+        hints = typing.get_type_hints(helper)
+        assert "return" in hints

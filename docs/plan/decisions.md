@@ -227,7 +227,7 @@ the LNG-16 gate is inert when `main` exists, proven by stash isolation
 L56. The user selected "promote big" for B0 on 2026-10-02: install the 7
 counted-up memory workloads from `tmp/b-benchspec/` into `bench/`, apply
 the BENCHES-list diff, and re-pin on an idle box. Recorded in
-[the handoff](HANDOFF-2026-10-02.md).
+[the handoff](handoffs/HANDOFF-2026-10-02.md).
 
 L57. The user selected "go" for Wave B on 2026-10-02: build the B1 arena
 interim-lowering prototype and the B2 RC prototype, both behind a flag

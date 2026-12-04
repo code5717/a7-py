@@ -23,14 +23,14 @@ without multiplying `d * d`. Existing golden output files were not changed.
 
 ## Verification
 
-The [final release gate](glm-5.3-final-repair-gate.log) passed all 9 checks.
+The final release gate (`glm-5.3-final-repair-gate.log`, raw log preserved in git history) passed all 9 checks.
 
 - 2,087 pytest tests passed.
 - All 43 examples passed compile/build/run/output verification.
 - All 43 debug and 43 release artifacts passed verification.
 - All 61 error-stage checks passed.
 - Documentation style, secrets, package build, and clean wheel installation passed.
-- The [site check](glm-5.3-final-site-check.log) passed, including current generated
+- The site check (`glm-5.3-final-site-check.log`, raw log preserved in git history) passed, including current generated
   exports, 23 pages, 428 coverage records, 1,476 local resources, 175 search
   targets, and 12 site tests.
 - All 133 compiler, test, and example file hashes matched the pre-gate snapshot.

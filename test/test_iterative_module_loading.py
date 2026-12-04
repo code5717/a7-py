@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from a7.errors import ImportError as A7ImportError, SemanticError
+from a7.errors import ImportError as A7ImportError
 from a7.module_resolver import ModuleResolver
 
 ROOT = Path(__file__).resolve().parents[1]

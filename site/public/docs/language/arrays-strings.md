@@ -32,21 +32,9 @@ Reachable `nil` or out-of-bounds accesses fail at semantic exit 6 in both execut
 
 ## Array storage
 
-1. The fixed array owns four elements, `[10, 20, 30, 40]`, at positions 0 through 3.
-2. The slice `array[1..3]` refers to positions 1 and 2 in that same storage.
-3. The view contains 20 and 30. Its length is 2, and its end bound excludes position 3.
-
-The slice is a view, not a new owned array. Keep the backing storage alive while using it.
-
 ## Slices and bounds
 
 A slice type is `[]T`. `values[start..end]` selects elements from `start` up to (not including) `end`; omit `start` or `end` to default to `0` or `.len`. Bounds must satisfy `0 <= start <= end <= len`, and indexing requires `0 <= index < len`.
-
-| Storage or view | Positions | Meaning |
-| --- | --- | --- |
-| Array `[10, 20, 30, 40]` | 0, 1, 2, 3 | Four owned elements |
-| Slice `array[1..3]` | 1, 2 in the backing array | View containing 20 and 30 |
-| Slice length | 2 | Number of elements in the view |
 
 An inferred slice binding keeps its `[]T` type even when initialized from a fixed array, so a mutable slice variable can be reassigned to a slice of another length:
 

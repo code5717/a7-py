@@ -132,10 +132,10 @@ run_check() {
     if (( CHECK_TIMEOUT > 0 )) && command -v timeout >/dev/null 2>&1; then
         output="$(timeout --signal=TERM --kill-after=60 "$CHECK_TIMEOUT" "$@" 2>&1)"
         status=$?
-        if (( status == 124 )); then
+        if (( status == 124 || status == 137 )); then
             local timed_out_s=$((SECONDS - started))
-            printf 'FAIL (%ss): TIMEOUT after %ss (A7_CHECK_TIMEOUT/--timeout kill switch)\n\n' \
-                "$timed_out_s" "$CHECK_TIMEOUT"
+            printf 'FAIL (%ss): TIMEOUT after %ss (exit %s, A7_CHECK_TIMEOUT/--timeout kill switch)\n\n' \
+                "$timed_out_s" "$CHECK_TIMEOUT" "$status"
             FAILED_CHECKS=$((FAILED_CHECKS + 1))
             return 0
         fi
@@ -213,9 +213,6 @@ fi
 run_check "All Pytest Tests:" \
     "${PYTEST_ARGS[@]}"
 
-run_zig_check "Examples E2E Verification (compile/build/run/output):" \
-    uv run python scripts/verify_examples_e2e.py
-
 run_zig_check "Debug Artifact Build Verification (Zig):" \
     uv run python scripts/build_examples.py --profile debug --backend zig --clean
 
@@ -238,7 +235,7 @@ run_check "Secrets Check:" \
     uv run python scripts/check_no_secrets.py
 
 run_check "Package Build:" \
-    bash -lc 'rm -rf dist && uv build'
+    bash -c 'rm -rf dist && uv build'
 
 run_zig_check "Wheel and Source Distribution Native Verification:" \
     uv run python scripts/verify_wheel_install.py --skip-build --verify-sdist
@@ -246,7 +243,7 @@ run_zig_check "Wheel and Source Distribution Native Verification:" \
 PASSED_CHECKS=$((TOTAL_CHECKS - FAILED_CHECKS))
 TOTAL_ELAPSED=$((SECONDS - GATE_START))
 echo "============================================================"
-echo "Summary: ${PASSED_CHECKS}/${TOTAL_CHECKS} checks passed (${SKIPPED_CHECKS} skipped, ${TOTAL_ELAPSED}s, timeout ${CHECK_TIMEOUT}s, 124 means kill switch fired)"
+echo "Summary: ${PASSED_CHECKS}/${TOTAL_CHECKS} checks passed (${SKIPPED_CHECKS} skipped, ${TOTAL_ELAPSED}s, timeout ${CHECK_TIMEOUT}s, 124/137 means kill switch fired)"
 
 if (( TOTAL_CHECKS == 0 )); then
     echo "error: no check ran; --only/--skip matched nothing to run" >&2

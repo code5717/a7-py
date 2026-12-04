@@ -8,7 +8,7 @@ order: 41
 
 # Project
 
-A7's compiler is written in Python. The documentation site uses Bun, Tailwind
+A7's compiler is written in Python. The documentation site uses Bun, plain
 CSS, and static HTML, served on GitHub Pages under `/a7-py/`.
 
 ## Contributing

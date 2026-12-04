@@ -5,7 +5,7 @@ Provides type representation, type checking, and type compatibility analysis.
 """
 
 from dataclasses import dataclass, fields
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Tuple
 from enum import Enum, auto
 from threading import local
 
@@ -64,10 +64,6 @@ class Type:
     def is_boolean(self) -> bool:
         """Check if this is a boolean type."""
         return False
-
-    def is_reference_type(self) -> bool:
-        """Check if this type can be nil (only ref T)."""
-        return self.kind == TypeKind.REFERENCE
 
     def __str__(self) -> str:
         """Human-readable type representation."""

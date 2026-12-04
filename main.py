@@ -1,4 +1,4 @@
-#!/usr/bin/env uv run python
+#!/usr/bin/env python3
 """Compatibility wrapper for running the A7 CLI from the repository checkout."""
 
 from a7.cli import main

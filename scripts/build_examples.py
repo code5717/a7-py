@@ -25,15 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 MAIN_PY = ROOT / "main.py"
 
 PROFILE_FLAGS = {
-    "debug": {
-        "zig": ["-ODebug"],
-    },
-    "release": {
-        "zig": ["-OReleaseSafe"],
-    },
-    "fast": {
-        "zig": ["-OReleaseFast"],
-    },
+    "debug": ["-ODebug"],
+    "release": ["-OReleaseSafe"],
+    "fast": ["-OReleaseFast"],
 }
 
 
@@ -45,7 +39,6 @@ class BuildResult:
     source_path: str
     binary_path: str
     compile_ok: bool = False
-    syntax_ok: bool = False
     build_ok: bool = False
     run_ok: bool = False
     output_match: bool = False
@@ -56,7 +49,6 @@ class BuildResult:
     def ok(self) -> bool:
         return (
             self.compile_ok
-            and self.syntax_ok
             and self.build_ok
             and self.run_ok
             and self.output_match
@@ -86,26 +78,36 @@ def build_zig(
     zig_bin: str = "zig",
     cache_dir: Path | None = None,
 ) -> tuple[bool, str]:
-    ast_check = run_cmd([zig_bin, "ast-check", str(source_path)], cwd=ROOT)
+    try:
+        ast_check = run_cmd([zig_bin, "ast-check", str(source_path)], cwd=ROOT, timeout=60.0)
+    except subprocess.TimeoutExpired:
+        return False, "zig ast-check timed out after 60.0s"
     if ast_check.returncode != 0:
         return False, f"zig ast-check failed:\n{first_error_text(ast_check)}"
 
-    fmt_check = run_cmd([zig_bin, "fmt", "--check", str(source_path)], cwd=ROOT)
+    try:
+        fmt_check = run_cmd([zig_bin, "fmt", "--check", str(source_path)], cwd=ROOT, timeout=60.0)
+    except subprocess.TimeoutExpired:
+        return False, "zig fmt --check timed out after 60.0s"
     if fmt_check.returncode != 0:
         return False, f"zig fmt --check failed:\n{first_error_text(fmt_check)}"
 
     cache_flags = zig_cache_args(cache_dir) if cache_dir is not None else []
-    build = run_cmd(
-        [
-            zig_bin,
-            "build-exe",
-            str(source_path),
-            *PROFILE_FLAGS[profile]["zig"],
-            *cache_flags,
-            f"-femit-bin={binary_path}",
-        ],
-        cwd=ROOT,
-    )
+    try:
+        build = run_cmd(
+            [
+                zig_bin,
+                "build-exe",
+                str(source_path),
+                *PROFILE_FLAGS[profile],
+                *cache_flags,
+                f"-femit-bin={binary_path}",
+            ],
+            cwd=ROOT,
+            timeout=300.0,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "zig build-exe timed out after 300.0s"
     if build.returncode != 0:
         return False, f"zig build-exe failed:\n{first_error_text(build)}"
     return True, ""
@@ -181,7 +183,11 @@ def build_example(
         binary_path=str(binary_path),
     )
 
-    compile_proc = compile_source(example, backend, profile, source_path)
+    try:
+        compile_proc = compile_source(example, backend, profile, source_path)
+    except subprocess.TimeoutExpired:
+        result.error = "compile timed out after 60.0s"
+        return result
     if compile_proc.returncode != 0:
         result.error = f"compile failed:\n{first_error_text(compile_proc)}"
         return result
@@ -199,7 +205,6 @@ def build_example(
         result.error = error
         return result
 
-    result.syntax_ok = True
     result.build_ok = True
 
     ok, error, diff = verify_runtime(
@@ -291,7 +296,6 @@ def main() -> int:
     examples_dir = Path(args.examples_dir).resolve()
     fixtures_dir = Path(args.fixtures_dir).resolve()
     out_dir = Path(args.out_dir).resolve() if args.out_dir else ROOT / "build" / args.profile
-    backends = [args.backend]
 
     zig_bin, zig_err = require_zig()
     if zig_bin is None:
@@ -308,12 +312,11 @@ def main() -> int:
 
     cache_dir, managed_cache = open_zig_cache()
     try:
-        work_items = [(backend, example) for backend in backends for example in examples]
         if jobs == 1:
             results = [
                 build_example(
                     example=example,
-                    backend=backend,
+                    backend=args.backend,
                     profile=args.profile,
                     out_dir=out_dir,
                     fixtures_dir=fixtures_dir,
@@ -321,15 +324,15 @@ def main() -> int:
                     zig_bin=zig_bin,
                     cache_dir=cache_dir,
                 )
-                for backend, example in work_items
+                for example in examples
             ]
         else:
             with ThreadPoolExecutor(max_workers=jobs) as pool:
                 results = list(
                     pool.map(
-                        lambda pair: build_example(
-                            example=pair[1],
-                            backend=pair[0],
+                        lambda example: build_example(
+                            example=example,
+                            backend=args.backend,
                             profile=args.profile,
                             out_dir=out_dir,
                             fixtures_dir=fixtures_dir,
@@ -337,7 +340,7 @@ def main() -> int:
                             zig_bin=zig_bin,
                             cache_dir=cache_dir,
                         ),
-                        work_items,
+                        examples,
                     )
                 )
     finally:

@@ -11,8 +11,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-import pytest
-
 from conftest import build, compile_with_cli, run_piped
 
 

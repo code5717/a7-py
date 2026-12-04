@@ -6,9 +6,7 @@ Zig checks are compile-only (`build-obj -fno-emit-bin`); nothing is executed.
 """
 
 import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 

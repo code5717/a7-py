@@ -12,12 +12,9 @@ not changed or tested by this run.
 ## Evidence
 
 - [Fixed mathematical requirements](../untyped-ieee-acceptance-2026-09-20.md).
-- [Fixed expectation matrix](planned-matrix.json).
-- [Observer script](verify.py).
-- [Full successful report](report.json), including exact sources, commands,
-  diagnostics, original Zig, instrumented Zig and all 34 native executions.
-- [Compiler source hashes](source-hashes.json), recorded before and after.
-- [Invalid initial attempt](attempt-0-invalid-venv.json), preserved separately.
+- Raw machine verification dumps (`planned-matrix.json`, `verify.py`, `report.json`,
+  `source-hashes.json`, and `attempt-0-invalid-venv.json`) were pruned from the
+  working tree and remain recoverable in Git history.
 
 The compiler tree was
 `tmp/untyped-constants-next/review-candidate-2`. The toolchain was Zig 0.16.0.

@@ -5,18 +5,17 @@ Advisory review of frozen `review-candidate-2`. No language approval, production
 implementation, resource qualification or release qualification follows from it.
 No provider limit or authentication failure was reported.
 
-[The final report](REPORT.md) and [transcript](transcript.txt) preserve the
-review. [The prompt](prompt.txt) includes the external-reviewer recursion guard.
-[The probe archive](reviewer-probes.tar.gz) preserves the available scripts,
-sources, emitted Zig and logs. Probe corrections and invalid early reference
+[The final report](REPORT.md) preserves the review. Raw prompt/transcript/probe
+artifacts (`transcript.txt`, `prompt.txt`, `reviewer-probes.tar.gz`) were pruned
+from the working tree and remain recoverable from Git history. Probe corrections and invalid early reference
 results remain visible in the transcript. The reviewer performed no native
 builds; the controller's independent IEEE report provides native evidence.
 
 The controller reconciled these findings:
 
 - F1 is confirmed. One global zero-division error appears three times. The
-  [controller reproduction](../untyped-candidate-followup-2026-09-20/duplicate-diagnostic.json)
-  records exit 6 and no artifact. It remains an implementation blocker.
+  controller reproduction (`../untyped-candidate-followup-2026-09-20/duplicate-diagnostic.json`,
+  pruned to Git history) records exit 6 and no artifact. It remains an implementation blocker.
 - F2 is a documentation clarification. Exact comparisons need no float
   materialization, so `1e400 == 1e400` may evaluate to true. Rejecting `1e400`
   means rejecting its implicit fitting to an overflowing float destination.

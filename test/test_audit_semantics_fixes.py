@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
-from conftest import compile_program, expect_exit, expect_ok, failure_text
+from conftest import expect_exit, expect_ok, failure_text
 
 
 def _hint_texts(result) -> str:

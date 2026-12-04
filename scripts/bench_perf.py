@@ -80,7 +80,7 @@ GATE_RATIO = 1.15
 RUN_TIMEOUT = 300.0
 
 
-def run_cmd(cmd, timeout=None):
+def run_cmd(cmd, timeout=300.0):
     return subprocess.run(
         cmd,
         cwd=ROOT,
@@ -103,7 +103,10 @@ def zig_version():
     binary, _err = require_zig()
     if binary is None:
         return ""
-    result = run_cmd([binary, "version"])
+    try:
+        result = run_cmd([binary, "version"], timeout=10.0)
+    except subprocess.TimeoutExpired:
+        return ""
     if result.returncode != 0:
         return ""
     return result.stdout.strip() or ""
@@ -112,12 +115,16 @@ def zig_version():
 def emit_zig(name):
     source = BENCH_DIR / f"{name}.a7"
     generated = BUILD_DIR / f"{name}.zig"
-    result = run_cmd(
-        [
-            sys.executable, str(ROOT / "main.py"), str(source),
-            "-o", str(generated), "--build-profile", "fast",
-        ]
-    )
+    try:
+        result = run_cmd(
+            [
+                sys.executable, str(ROOT / "main.py"), str(source),
+                "-o", str(generated), "--build-profile", "fast",
+            ],
+            timeout=60.0,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "emit timed out after 60.0s"
     if result.returncode != 0:
         return False, f"emit failed: {(result.stderr or result.stdout).strip()}"
     if not generated.exists():
@@ -130,16 +137,20 @@ def build_binary(name):
     binary = BUILD_DIR / f"{name}_fast"
     zig_bin = resolve_zig_binary() or "zig"
     cache_flags = zig_cache_args(_ACTIVE_CACHE_DIR) if _ACTIVE_CACHE_DIR is not None else []
-    result = run_cmd(
-        [
-            zig_bin,
-            "build-exe",
-            str(generated),
-            "-OReleaseFast",
-            *cache_flags,
-            f"-femit-bin={binary}",
-        ]
-    )
+    try:
+        result = run_cmd(
+            [
+                zig_bin,
+                "build-exe",
+                str(generated),
+                "-OReleaseFast",
+                *cache_flags,
+                f"-femit-bin={binary}",
+            ],
+            timeout=300.0,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "zig build-exe timed out after 300.0s"
     if result.returncode != 0:
         return False, f"zig build-exe failed: {(result.stderr or result.stdout).strip()}"
     if not binary.exists():
@@ -213,9 +224,20 @@ def load_pin():
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        loaded = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def _is_valid_pin_timing(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and value > 0
+        and value <= sys.float_info.max
+        and math.isfinite(value)
+    )
 
 
 def main():
@@ -261,9 +283,7 @@ def main():
                 continue
             timing = entry.get("release")
             digest = entry.get("output_sha256")
-            if (not isinstance(timing, (int, float)) or isinstance(timing, bool)
-                    or timing <= 0 or timing > sys.float_info.max or not math.isfinite(timing)
-                    or not isinstance(digest, str) or not digest):
+            if not _is_valid_pin_timing(timing) or not isinstance(digest, str) or not digest:
                 unusable.append(name)
         if unusable:
             print(f"perf: --gate requires a complete usable host pin at {pin_path().relative_to(ROOT)}; "
@@ -312,9 +332,10 @@ def main():
                 if args.pin or args.gate:
                     failures.append(name)
                     continue
-            if pin is not None and name in pin:
-                pinned = pin[name].get("output_sha256")
-                if pinned is not None and pinned != digest:
+            pin_entry = pin.get(name) if isinstance(pin, dict) else None
+            if isinstance(pin_entry, dict):
+                pinned = pin_entry.get("output_sha256")
+                if isinstance(pinned, str) and pinned and pinned != digest:
                     print(f"FAIL {name}: output hash differs from pin")
                     failures.append(name)
                     continue
@@ -353,10 +374,11 @@ def main():
             continue
         entry = results[name]
         row = f"{name:<14}{entry['release']:>10.4f}"
-        if pin is not None and name in pin and "release" in pin[name]:
+        pin_entry = pin.get(name) if isinstance(pin, dict) else None
+        if isinstance(pin_entry, dict) and _is_valid_pin_timing(pin_entry.get("release")):
             compared += 1
-            pin_release = pin[name]["release"]
-            ratio = entry["release"] / pin_release if pin_release else float("inf")
+            pin_release = pin_entry["release"]
+            ratio = entry["release"] / pin_release
             row += f"{pin_release:>10.4f}{ratio:>8.2f}"
             if ratio > GATE_RATIO:
                 gate_violations.append(name)

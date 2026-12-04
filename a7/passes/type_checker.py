@@ -12,16 +12,15 @@ from typing import Any, Optional, List, Dict, Set, Tuple
 from a7.ast_nodes import ASTNode, NodeKind, BinaryOp, UnaryOp, AssignOp, LiteralKind
 from a7.symbol_table import SymbolTable, Symbol, SymbolKind
 from a7.semantic_context import SemanticContext
-from a7.cast_classifier import classify_cast
 from a7.types import (
     Type, TypeKind,
     PrimitiveType, ArrayType, SliceType, PointerType, ReferenceType,
     FunctionType, StructType, StructField, EnumType, EnumVariant,
     UnionType, UnionField, GenericParamType, GenericValueArg, GenericInstanceType,
-    TypeSet, VoidType, UnknownType, NilType, NIL,
-    BOOL, CHAR, STRING, I8, I16, I32, I64, U8, U16, U32, U64, F32, F64,
+    TypeSet, UnknownType, NilType, NIL,
+    BOOL, CHAR, STRING, I32, I64, U32, U64, F64,
     USIZE,
-    VOID, UNKNOWN, NUMERIC, INTEGER, INTEGER_RANGES, INTEGER_BIT_WIDTHS,
+    VOID, UNKNOWN, INTEGER_RANGES, INTEGER_BIT_WIDTHS,
     NUMERIC_TYPES, INTEGER_TYPES, UNSIGNED_TYPES,
     get_primitive_type, get_predefined_type_set
 )
@@ -103,7 +102,6 @@ class TypeCheckingPass:
         self._annotation_constraints = {}
         self._record_constraint_states = {}
         self._annotation_record_owner = None
-        self._nonnegative_vars: Set[str] = set()
         self.stdlib = StdlibRegistry()
         self._stdlib_signatures: Dict[str, FunctionType] = {}
         self.exact_bindings = {}
@@ -158,7 +156,6 @@ class TypeCheckingPass:
         self._annotation_constraints = {}
         self._record_constraint_states = {}
         self._annotation_record_owner = None
-        self._nonnegative_vars = set()
         self._generic_initializers = {}
         self._generic_calls = {}
         self._deferred_array_initializers = set()
@@ -1592,9 +1589,6 @@ class TypeCheckingPass:
     def resolve_type_node(self, node: Optional[ASTNode]) -> Type:
         return self._resolve_type_work("type", node)
 
-    def _resolve_type_leaf(self, node: Optional[ASTNode]) -> Type:
-        return self._resolve_type_work("leaf", node)
-
     def _resolve_type_work(self, action, node):
         """Resume one resolution frame at a time, including alias dependencies."""
         pending = [self._type_resolution_steps(action, node)]
@@ -2226,12 +2220,9 @@ class TypeCheckingPass:
                 self._immutable_slice_bindings.add(id(target_node))
 
     def _finish_statement_region(self, region) -> None:
-        kind, saved_facts = region
-        if kind in ('block', 'facts'):
-            self._nonnegative_vars = saved_facts
-        if kind == 'for':
+        if region == 'for':
             self.context.exit_loop()
-        if kind in ('block', 'for', 'scope'):
+        if region in ('block', 'for', 'scope'):
             self.symbols.exit_scope()
 
     def visit_statement(self, node: ASTNode) -> None:
@@ -2247,16 +2238,10 @@ class TypeCheckingPass:
                     self._finish_statement_region(nd)
                     continue
                 if action == 'sequence':
-                    statements, learn = nd
-                    stmt = next(statements, None)
+                    stmt = next(nd, None)
                     if stmt is not None:
                         pending.append(('sequence', nd))
-                        if learn:
-                            pending.append(('learn', stmt))
                         pending.append(('visit', stmt))
-                    continue
-                if action == 'learn':
-                    self._learn_fact_after_statement(nd)
                     continue
                 if action == 'condition':
                     cond_type = self.visit_expression(nd)
@@ -2275,7 +2260,7 @@ class TypeCheckingPass:
                 if action == 'if_else':
                     if nd.kind != NodeKind.BLOCK:
                         self._enter_matching_scope("if_else")
-                        region = ('scope', None)
+                        region = 'scope'
                         protected.append(region)
                         pending.append(('finish', region))
                     pending.append(('visit', nd))
@@ -2284,10 +2269,7 @@ class TypeCheckingPass:
                     if nd.else_stmt:
                         pending.append(('if_else', nd.else_stmt))
                     if nd.then_stmt:
-                        region = ('facts', set(self._nonnegative_vars))
-                        self._nonnegative_vars.update(self._facts_from_positive_condition(nd.condition))
-                        protected.append(region)
-                        pending.extend([('finish', region), ('visit', nd.then_stmt)])
+                        pending.append(('visit', nd.then_stmt))
                     continue
                 if action == 'while_body':
                     self.context.enter_loop()
@@ -2317,14 +2299,14 @@ class TypeCheckingPass:
                                 enum_coverage.add(pattern_value)
                         self._enter_matching_scope("match_case")
                         self._define_match_capture_symbols(case.patterns or [], scrutinee_type)
-                        region = ('scope', None)
+                        region = 'scope'
                         protected.append(region)
                         pending.extend([('match_next', nd), ('finish', region)])
                         case_stmt = getattr(case, "statement", None)
                         if case_stmt:
                             pending.append(('visit', case_stmt))
                         elif case.statements:
-                            pending.append(('sequence', (iter(case.statements), False)))
+                            pending.append(('sequence', iter(case.statements)))
                     else:
                         pending.append(('match_finish', (match, state)))
                         if match.else_case:
@@ -2341,9 +2323,9 @@ class TypeCheckingPass:
                                     context=f"match else branch is unreachable because previous cases cover all {full_coverage_reason} values",
                                 )
                             self._enter_matching_scope("match_else")
-                            region = ('scope', None)
+                            region = 'scope'
                             protected.append(region)
-                            pending.extend([('finish', region), ('sequence', (iter(match.else_case), False))])
+                            pending.extend([('finish', region), ('sequence', iter(match.else_case))])
                     continue
                 if action == 'match_finish':
                     match, state = nd
@@ -2355,13 +2337,12 @@ class TypeCheckingPass:
 
                 if nd.kind == NodeKind.BLOCK:
                     self._enter_matching_scope("block")
-                    saved_facts = set(self._nonnegative_vars)
                     for stmt in nd.statements or []:
                         if stmt.kind == NodeKind.FUNCTION:
                             self.register_function_signature(stmt)
-                    region = ('block', saved_facts)
+                    region = 'block'
                     protected.append(region)
-                    pending.extend([('finish', region), ('sequence', (iter(nd.statements or []), True))])
+                    pending.extend([('finish', region), ('sequence', iter(nd.statements or []))])
                 elif nd.kind == NodeKind.FUNCTION:
                     self._nested_functions.append((nd, tuple(self.symbols.scope_stack)))
                 elif nd.kind == NodeKind.VAR:
@@ -2391,7 +2372,7 @@ class TypeCheckingPass:
                 elif nd.kind == NodeKind.FOR:
                     self._enter_matching_scope("for")
                     self.context.enter_loop()
-                    region = ('for', None)
+                    region = 'for'
                     protected.append(region)
                     pending.append(('finish', region))
                     if nd.body:
@@ -5392,75 +5373,6 @@ class TypeCheckingPass:
         to the safety proof pass.
         """
         return self._expression_work('visit_cast', (node,))
-
-    def _facts_from_positive_condition(self, condition: Optional[ASTNode]) -> Set[str]:
-        if condition is None or condition.kind != NodeKind.BINARY:
-            return set()
-        name = self._identifier_name(condition.left)
-        literal = self._integer_literal_value(condition.right)
-        if name is None or literal is None:
-            return set()
-        if condition.operator in {BinaryOp.GE, BinaryOp.GT} and literal >= 0:
-            return {name}
-        return set()
-
-    def _learn_fact_after_statement(self, node: ASTNode) -> None:
-        if node.kind != NodeKind.IF_STMT or node.condition is None or node.then_stmt is None:
-            return
-        if not self._statement_always_returns(node.then_stmt):
-            return
-        condition = node.condition
-        if condition.kind != NodeKind.BINARY:
-            return
-        name = self._identifier_name(condition.left)
-        literal = self._integer_literal_value(condition.right)
-        if name is None or literal is None:
-            return
-        if condition.operator == BinaryOp.LT and literal >= 0:
-            self._nonnegative_vars.add(name)
-        elif condition.operator == BinaryOp.LE and literal < 0:
-            self._nonnegative_vars.add(name)
-
-    def _statement_always_returns(self, node: ASTNode) -> bool:
-        while node.kind == NodeKind.BLOCK:
-            if not node.statements:
-                return False
-            node = node.statements[-1]
-        return node.kind == NodeKind.RETURN
-
-    def _expression_is_known_nonnegative(self, node: Optional[ASTNode]) -> bool:
-        if node is None:
-            return False
-        literal = self._integer_literal_value(node)
-        if literal is not None:
-            return literal >= 0
-        name = self._identifier_name(node)
-        return bool(name and name in self._nonnegative_vars)
-
-    def _identifier_name(self, node: Optional[ASTNode]) -> Optional[str]:
-        if node is not None and node.kind == NodeKind.IDENTIFIER:
-            return node.name
-        return None
-
-    def _integer_literal_value(self, node: Optional[ASTNode]) -> Optional[int]:
-        if node is None:
-            return None
-        if (
-            node.kind == NodeKind.LITERAL
-            and node.literal_kind == LiteralKind.INTEGER
-            and isinstance(node.literal_value, int)
-        ):
-            return node.literal_value
-        if (
-            node.kind == NodeKind.UNARY
-            and node.operator == UnaryOp.NEG
-            and node.operand
-            and node.operand.kind == NodeKind.LITERAL
-            and node.operand.literal_kind == LiteralKind.INTEGER
-            and isinstance(node.operand.literal_value, int)
-        ):
-            return -node.operand.literal_value
-        return None
 
     def visit_if_expr(self, node: ASTNode) -> Type:
         """Visit an if expression."""

@@ -1,4 +1,4 @@
-// L67 candidate, unqualified. External input: one ASCII byte plus newline.
+// External input: one ASCII byte plus newline.
 // 4096-byte heap-buffer processing proxy; original one million rounds retained.
 // NOT retained parser text: no field outlives its producer or retains a backing buffer.
 // This gap cannot be graded as retained-text qualification.

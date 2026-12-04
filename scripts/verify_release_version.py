@@ -17,6 +17,16 @@ ROOT = Path(__file__).resolve().parent.parent
 def verify_version(root: Path, tag: str | None) -> str:
     with (root / "pyproject.toml").open("rb") as source:
         version = tomllib.load(source)["project"]["version"]
+    init_path = root / "a7" / "__init__.py"
+    if init_path.is_file():
+        init_text = init_path.read_text(encoding="utf-8")
+        match = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']\s*$', init_text, re.MULTILINE)
+        if match is None:
+            raise ValueError("a7/__init__.py does not define __version__")
+        if match.group(1) != version:
+            raise ValueError(
+                f"a7/__init__.py __version__ {match.group(1)!r} does not match pyproject.toml {version!r}"
+            )
     if tag is None:
         return version
     if tag != f"v{version}":
@@ -35,6 +45,9 @@ def main() -> int:
     ref = os.environ.get("GITHUB_REF", "")
     if tag is None and ref.startswith("refs/tags/"):
         tag = ref.removeprefix("refs/tags/")
+    if not (ROOT / "a7" / "__init__.py").is_file():
+        print("release-version: missing a7/__init__.py", file=sys.stderr)
+        return 1
     try:
         version = verify_version(ROOT, tag)
     except (OSError, ValueError, KeyError) as error:

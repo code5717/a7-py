@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight docs style checker for repository markdown content."""
+"""Docs and Python comment style checker for repository content."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
+import tokenize
 
 
 @dataclass
@@ -59,6 +60,20 @@ BANNED_PHRASES = {
     ],
 }
 
+EMOJI_PATTERN = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\U00002600-\U000026FF"
+    "\U00002700-\U000027BF"
+    "\U0000FE0F"
+    "]"
+)
+
+NARRATOR_COMMENT_PATTERN = re.compile(
+    r"^#\s*(obviously|clearly|simply)\b",
+    re.IGNORECASE,
+)
+
 
 def _has_clean_match(pat: re.Pattern[str], line: str) -> bool:
     """True when the pattern matches outside an identifier.
@@ -82,10 +97,10 @@ def iter_doc_paths(root: Path) -> list[Path]:
 
     for fixed in [
         root / "README.md",
+        root / "AGENTS.md",
+        root / "CLAUDE.md",
         root / "bench" / "README.md",
         root / "examples" / "README.md",
-        root / "docs" / "RELEASE.md",
-        root / "docs" / "SECURITY.md",
         root / "site" / "README.md",
     ]:
         if fixed.exists():
@@ -103,22 +118,30 @@ def iter_doc_paths(root: Path) -> list[Path]:
     if site_top_docs.exists():
         paths.update(site_top_docs.glob("*.md"))
 
-    site_content_docs = root / "site" / "src" / "content" / "docs"
-    if site_content_docs.exists():
-        paths.update(site_content_docs.rglob("*.mdx"))
-        paths.update(site_content_docs.rglob("*.md"))
-
-    site_pages = root / "site" / "src" / "pages"
-    if site_pages.exists():
-        paths.update(site_pages.rglob("*.md"))
-        paths.update(site_pages.rglob("*.mdx"))
-
     public_docs = root / "site" / "public"
     if public_docs.exists():
         paths.update((public_docs / "docs").rglob("*.md"))
         paths.update(public_docs.glob("llms*.txt"))
 
     return sorted(paths)
+
+
+def iter_python_paths(root: Path) -> list[Path]:
+    paths: set[Path] = set()
+    for rel in ("a7", "scripts"):
+        base = root / rel
+        if base.exists():
+            paths.update(base.rglob("*.py"))
+    return sorted(paths)
+
+
+def check_python_comments(path: Path) -> list[Finding]:
+    findings: list[Finding] = []
+    with path.open("rb") as handle:
+        for tok in tokenize.tokenize(handle.readline):
+            if tok.type == tokenize.COMMENT and NARRATOR_COMMENT_PATTERN.match(tok.string):
+                findings.append(Finding(path, tok.start[0], "narrator comment", tok.string.strip()))
+    return findings
 
 
 def check_file(path: Path) -> list[Finding]:
@@ -146,6 +169,9 @@ def check_file(path: Path) -> list[Finding]:
         if in_code_fence:
             continue
 
+        if EMOJI_PATTERN.search(line):
+            findings.append(Finding(path, idx, "emoji", line.strip()))
+
         for rule, patterns in BANNED_PHRASES.items():
             for pat in patterns:
                 if rule == "agent-slop":
@@ -165,6 +191,8 @@ def main() -> int:
 
     for path in iter_doc_paths(root):
         findings.extend(check_file(path))
+    for path in iter_python_paths(root):
+        findings.extend(check_python_comments(path))
 
     if not findings:
         print("docs-style: ok")

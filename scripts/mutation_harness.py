@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Mutation harness: proof that the suite would notice a broken compiler.
 
 A large green suite proves nothing on its own. An earlier audit of this project
@@ -10,7 +11,7 @@ This module defines the check that closes that gap. Each mutant is a real,
 named defect with a known correct answer. For each one the harness asks a
 narrow question: is there a test that fails when the defect is present?
 
-A mutant is CATCHED when the full suite reports at least one failure with the
+A mutant is CAUGHT when the full suite reports at least one failure with the
 mutant applied. It is SURVIVED when the suite is still green, which is the
 finding that matters: a surviving mutant means the suite does not test that
 part of the compiler, whatever its test count.
@@ -60,13 +61,6 @@ class Mutant:
                 "Update the mutant in scripts/mutation_harness.py to match the tree."
             )
         path.write_text(text.replace(self.original, self.replacement, 1), encoding="utf-8")
-
-    def revert(self) -> None:
-        path = ROOT / self.file
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(self.replacement, self.original, 1),
-            encoding="utf-8",
-        )
 
 
 MUTANTS: list[Mutant] = [
@@ -170,7 +164,7 @@ def validate_mutants(mutants: list[Mutant] | None = None) -> list[str]:
     return errors
 
 
-def run_suite(*, workers: int = 4, no_zig: bool = False) -> tuple[bool, str]:
+def run_suite(*, workers: int = 4, no_zig: bool = False, timeout: float = 300.0) -> tuple[bool, str]:
     """Run pytest once with bounded parallelism. Returns `(failed, tail of output)`.
 
     `FORCE_COLOR` is cleared so the diagnostic assertions in
@@ -192,7 +186,12 @@ def run_suite(*, workers: int = 4, no_zig: bool = False) -> tuple[bool, str]:
     ]
     if no_zig:
         cmd.extend(["-m", "not zig and not slow"])
-    process = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=env)
+    try:
+        process = subprocess.run(
+            cmd, cwd=ROOT, capture_output=True, text=True, env=env, timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        return True, f"pytest timed out after {timeout:.1f}s"
     return process.returncode != 0, (process.stdout + process.stderr)[-4000:]
 
 

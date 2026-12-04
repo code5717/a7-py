@@ -241,7 +241,7 @@ class TestFuzzing:
             try:
                 lexer = Tokenizer(code)
                 tokens = lexer.tokenize()
-                parser = Parser(tokens, code)
+                parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
                 ast = parser.parse()
                 # If we get here, parsing succeeded
                 assert ast is not None
@@ -264,7 +264,7 @@ class TestFuzzing:
             try:
                 lexer = Tokenizer(code)
                 tokens = lexer.tokenize()
-                parser = Parser(tokens, code)
+                parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
                 ast = parser.parse()
                 assert ast is not None
             except (TokenizerError, ParseError):
@@ -290,7 +290,7 @@ class TestFuzzing:
             try:
                 lexer = Tokenizer(code)
                 tokens = lexer.tokenize()
-                parser = Parser(tokens, code)
+                parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
                 ast = parser.parse()
                 assert ast is not None
             except RecursionError:
@@ -336,7 +336,7 @@ class TestPropertyBased:
             try:
                 lexer = Tokenizer(code)
                 tokens = lexer.tokenize()
-                parser = Parser(tokens, code)
+                parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
                 ast = parser.parse()
 
                 # Property: Root should always be PROGRAM
@@ -375,12 +375,12 @@ class TestPropertyBased:
                 # Parse twice
                 lexer1 = Tokenizer(code)
                 tokens1 = lexer1.tokenize()
-                parser1 = Parser(tokens1, code)
+                parser1 = Parser(tokens1, filename="<test>", source_lines=code.splitlines())
                 ast1 = parser1.parse()
 
                 lexer2 = Tokenizer(code)
                 tokens2 = lexer2.tokenize()
-                parser2 = Parser(tokens2, code)
+                parser2 = Parser(tokens2, filename="<test>", source_lines=code.splitlines())
                 ast2 = parser2.parse()
 
                 # Property: Same input should give same output
@@ -445,7 +445,7 @@ class TestMutationFuzzing:
                 try:
                     lexer = Tokenizer(mutated)
                     tokens = lexer.tokenize()
-                    parser = Parser(tokens, mutated)
+                    parser = Parser(tokens, filename="<test>", source_lines=mutated.splitlines())
                     ast = parser.parse()
                     # Mutation might still be valid
                 except (TokenizerError, ParseError):
@@ -473,7 +473,7 @@ class TestMutationFuzzing:
             try:
                 lexer = Tokenizer(mutated)
                 tokens = lexer.tokenize()
-                parser = Parser(tokens, mutated)
+                parser = Parser(tokens, filename="<test>", source_lines=mutated.splitlines())
                 ast = parser.parse()
             except (TokenizerError, ParseError):
                 pass  # Expected
@@ -495,7 +495,7 @@ main :: fn() {{
 }}"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -507,7 +507,7 @@ main :: fn() {{
 
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
         assert len(ast.declarations) == 1000
@@ -519,7 +519,7 @@ main :: fn() {{
 
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -543,7 +543,7 @@ main :: fn() {{
 
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -555,7 +555,7 @@ main :: fn() {{
 
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from a7.ast_nodes import ASTNode, AssignOp, BinaryOp, LiteralKind, NodeKind, UnaryOp
-from a7.cast_classifier import CastClass, CastDecision, classify_cast
+from a7.cast_classifier import CastClass, CastConversion, CastDecision, classify_cast
 from a7.errors import SourceSpan, TypeCheckError, TypeErrorType
 from a7.symbol_table import SymbolTable
 from a7.passes.readonly_requirements import ReadonlyRequirements
@@ -47,14 +47,8 @@ from a7.types import (
     UNSIGNED_INTEGER_WIDTHS,
 )
 
-# Compatibility re-exports for callers that imported these from safety.
 __all__ = [
     "AllocationGraph",
-    "BackendPlan",
-    "Obligation",
-    "ObligationKind",
-    "ProofResult",
-    "SafetyError",
     "SafetyProofPass",
 ]
 
@@ -1013,19 +1007,26 @@ class SafetyProofPass:
         pending_copies = {key: source for key, source in callable_copies.items()
                           if key not in assigned_keys and key not in self.borrowed_keys}
         changed = True
-        while changed:
+        for _ in range(len(pending_copies) + 1):
+            if not changed:
+                break
             changed = False
             for key, source in list(pending_copies.items()):
                 if source in targets:
                     targets[key] = targets[source]
                     del pending_copies[key]
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: callable copy resolution")
         call_values = self._captured_callable_targets(bodies, targets)
         self.call_callable_targets = call_values
         self._build_scalar_borrow_effects(bodies, call_values)
         capture_effects = {name: keys & self.mutable_boolean_captures for name, keys in capture_own_effects.items()}
         changed = True
-        while changed:
+        max_capture_iters = len(capture_calls) * len(self.mutable_boolean_captures) + 1
+        for _ in range(max_capture_iters):
+            if not changed:
+                break
             changed = False
             for name, calls_in_body in capture_calls.items():
                 effects = set(capture_effects[name])
@@ -1039,6 +1040,8 @@ class SafetyProofPass:
                 if effects != capture_effects[name]:
                     capture_effects[name] = effects
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: capture call effects")
         self.capture_call_effects = {}
         for calls_in_body in capture_calls.values():
             for call in calls_in_body:
@@ -1048,7 +1051,10 @@ class SafetyProofPass:
         self.local_boolean_keys.update(self.readonly_capture_candidates)
         own_direct_deletes = dict(self.function_direct_deletes)
         changed = True
-        while changed:
+        max_summary_iters = max(1024, (len(calls) + 1) * (len(calls) + len(self.file_variables) + 16))
+        for _ in range(max_summary_iters):
+            if not changed:
+                break
             changed = False
             for name, callees in calls.items():
                 direct_before = self.function_direct_deletes[name]
@@ -1082,6 +1088,8 @@ class SafetyProofPass:
                 if not self.function_deletes[name] and any(self.function_deletes.get(c, True) for c in callees):
                     self.function_deletes[name] = True
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: interprocedural effect summaries")
         # These bodies only select a captured reference or nil. Validate all
         # branches, including unselected ones, before using the selector.
         self.literal_return_bodies = {}
@@ -1494,7 +1502,12 @@ class SafetyProofPass:
         reference_veto = {name for name, function in bodies.items() if function.body is None}
         reference_rebinds = {name: set() for name in bodies}
         changed = True
-        while changed:
+        max_borrow_iters = sum(
+            len(roots[n]) * (len(aliases[n]) + 2) + len(nodes[n]) for n in bodies
+        ) + len(bodies) + 1
+        for _ in range(max_borrow_iters):
+            if not changed:
+                break
             changed = False
             for name, function in bodies.items():
                 new_writes, new_escapes = set(), set()
@@ -1598,6 +1611,8 @@ class SafetyProofPass:
                 writes[name].update(new_writes)
                 escapes[name].update(new_escapes)
                 changed |= before != (len(writes[name]), len(escapes[name]))
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: scalar borrow effects")
         # Binding versions are graph states. A missing incoming state is
         # unreachable; None is an unknown origin value, including a missing
         # binding on a reachable predecessor. Temporaries identify graph
@@ -1848,12 +1863,16 @@ class SafetyProofPass:
                                 handle_arguments.add((id(node), index))
                                 break
         changed = True
-        while changed:
+        for _ in range(len(slot_dependencies) + 1):
+            if not changed:
+                break
             changed = False
             for name, targets in slot_dependencies.items():
                 if name not in slot_uncertified and targets & slot_uncertified:
                     slot_uncertified.add(name)
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: slot certification")
 
         # Unknown return values are distinct from an analyzable function's
         # provisional empty summary. All channels converge before publication.
@@ -1865,7 +1884,12 @@ class SafetyProofPass:
                 call_writes.pop(id(node), None)
                 direct_writes.pop(id(node), None)
         changed = True
-        while changed:
+        max_graph_iters = sum(
+            len(roots[n]) * 2 + len(parameters[n]) + 1 for n in graphs
+        ) + 1
+        for _ in range(max_graph_iters):
+            if not changed:
+                break
             changed = False
             for name, (graph, entry) in graphs.items():
                 incoming = {entry: {key: frozenset({key}) for key in parameters[name].values()}}
@@ -2009,6 +2033,8 @@ class SafetyProofPass:
                 escapes[name].update(new_escapes)
                 returned[name] = None if returned[name] is None or new_return is None else returned[name] | new_return
                 changed |= before != (len(writes[name]), len(escapes[name]), returned[name])
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: scalar origin graph")
         self.scalar_returned_origins = returned
         self.scalar_origin_graph_fallback = fallback
         # Keep owner-local provenance through calls, returns and escapes.
@@ -2101,7 +2127,9 @@ class SafetyProofPass:
         work_budget = max(1, sum(own_work.values()))
         expanded_work = dict(own_work)
         changed = True
-        while changed:
+        for _ in range(len(dependencies) * (work_budget + 1) + 1):
+            if not changed:
+                break
             changed = False
             for name, callees in dependencies.items():
                 count = own_work[name]
@@ -2113,6 +2141,8 @@ class SafetyProofPass:
                 if count != expanded_work[name]:
                     expanded_work[name] = count
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: exact effect work expansion")
         self.exact_effect_work_budget = work_budget
         self.exact_effect_work = expanded_work
         for name, count in expanded_work.items():
@@ -2120,24 +2150,32 @@ class SafetyProofPass:
                 self.exact_effect_reasons[name].add("transitive effect expansion exceeds source-sized work budget")
         own_branches = dict(branch_counts)
         changed = True
-        while changed:
+        for _ in range(len(dependencies) * 2 + 1):
+            if not changed:
+                break
             changed = False
             for name, callees in dependencies.items():
                 count = min(2, own_branches[name] + sum(branch_counts[c] for c in callees))
                 if count != branch_counts[name]:
                     branch_counts[name] = count
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: exact effect branch counts")
         self.exact_effect_branch_counts = branch_counts
         for name, count in branch_counts.items():
             if count > 1:
                 self.exact_effect_reasons[name].add("more than one transitive conditional occurrence")
         changed = True
-        while changed:
+        for _ in range(len(dependencies) + 1):
+            if not changed:
+                break
             changed = False
             for name, callees in dependencies.items():
                 if not self.exact_effect_reasons[name] and any(self.exact_effect_reasons[c] for c in callees):
                     self.exact_effect_reasons[name].add("incomplete known callee")
                     changed = True
+        if changed:
+            raise RuntimeError("fixed-point loop did not converge: exact effect reasons")
 
     def _exact_call_name(self, call: ASTNode, captured: Optional[list[tuple[ValueFact, Optional[str]]]] = None) -> Optional[str]:
         callee = call.function
@@ -3171,15 +3209,20 @@ class SafetyProofPass:
             self.frames = []
             self.defer_floor = 0
             self.facts.by_symbol = dict(self.const_facts)
-            for param in node.parameters or []:
+            for index, param in enumerate(node.parameters or []):
                 if param.name:
                     key = self._key(param)
+                    param_type = self._function_param_type(node, index, param)
                     fact = self._fact_from_type_node(param.param_type)
-                    if isinstance(self._type(param), ReferenceType) or param.param_type and param.param_type.kind == NodeKind.TYPE_POINTER:
+                    if fact.interval is None and isinstance(param_type, GenericParamType):
+                        fact = self._default_fact_for_type(param_type)
+                    if isinstance(param_type, ReferenceType) or param.param_type and param.param_type.kind == NodeKind.TYPE_POINTER:
                         fact = replace(fact, allocations=frozenset({f"parameter:{key}"}))
                     self.facts.set_symbol(key, fact)
                     if param.param_type and param.param_type.type_name in INTEGER_RANGES:
                         self.symbol_types[key] = PrimitiveType(param.param_type.type_name)
+                    elif isinstance(param_type, GenericParamType):
+                        self.symbol_types[key] = param_type
             self._visit_stmt(node.body)
         elif node.kind == NodeKind.VAR and node.value:
             self.current_stmt_span = node.span
@@ -4160,13 +4203,18 @@ class SafetyProofPass:
             self.frames = []
             self.defer_floor = 0
             self.facts.by_symbol = dict(self.const_facts)
-            for param in node.parameters or []:
+            for index, param in enumerate(node.parameters or []):
                 if param.name:
                     key = self._key(param)
+                    param_type = self._function_param_type(node, index, param)
                     fact = self._fact_from_type_node(param.param_type)
+                    if fact.interval is None and isinstance(param_type, GenericParamType):
+                        fact = self._default_fact_for_type(param_type)
                     if param.param_type and param.param_type.kind == NodeKind.TYPE_POINTER:
                         fact = replace(fact, allocations=frozenset({f"parameter:{key}"}))
                     self.facts.set_symbol(key, fact)
+                    if isinstance(param_type, GenericParamType):
+                        self.symbol_types[key] = param_type
             yield node.body
             self.facts.restore_symbols(saved)
             self.moved_symbols = saved_moved
@@ -4660,9 +4708,37 @@ class SafetyProofPass:
         if isinstance(type_, PrimitiveType) and type_.name in INTEGER_RANGES:
             lo, hi = INTEGER_RANGES[type_.name]
             return ValueFact(interval=IntegerInterval(lo, hi), nonzero=False)
+        if (
+            isinstance(type_, GenericParamType)
+            and type_.constraint is not None
+            and type_.constraint.types
+            and all(
+                isinstance(member, PrimitiveType) and member.name in INTEGER_RANGES
+                for member in type_.constraint.types
+            )
+        ):
+            lo = min(INTEGER_RANGES[member.name][0] for member in type_.constraint.types)
+            hi = max(INTEGER_RANGES[member.name][1] for member in type_.constraint.types)
+            return ValueFact(interval=IntegerInterval(lo, hi), nonzero=False)
         if isinstance(type_, ArrayType):
             return ValueFact(known_length=type_.size)
         return ValueFact(maybe_nil=isinstance(type_, ReferenceType))
+
+    def _function_param_type(
+        self, fn_node: ASTNode, index: int, param: ASTNode
+    ) -> Optional[Type]:
+        param_type = self._type(param)
+        if param_type is not None:
+            return param_type
+        fn_symbol = self.symbols.lookup(fn_node.name) if fn_node.name else None
+        if (
+            fn_symbol is not None
+            and fn_symbol.node is fn_node
+            and isinstance(fn_symbol.type, FunctionType)
+            and index < len(fn_symbol.type.param_types)
+        ):
+            return fn_symbol.type.param_types[index]
+        return None
 
     def _fact_from_type_node(self, node: Optional[ASTNode]) -> ValueFact:
         if node is None:
@@ -4830,7 +4906,11 @@ class SafetyProofPass:
             and (target_type.name in INTEGER_RANGES or target_type.name == "char")
             and self._cast_range_fits(source_fact.interval, target_type)
         ):
-            decision = CastDecision(CastClass.PROVABLE_NARROWING, "integer value range is proven to fit target")
+            decision = CastDecision(
+                CastClass.PROVABLE_NARROWING,
+                "integer value range is proven to fit target",
+                conversion=CastConversion.INT_TO_INT,
+            )
         obligation = self._obligation(ObligationKind.CAST, node, "cast", source_type, "cast must be classified and range-proven", TypeErrorType.UNSAFE_CAST)
         target_integers = self._cast_target_integer_types(target_type)
         if decision is None or not decision.allowed:
@@ -5056,10 +5136,25 @@ class SafetyProofPass:
         self.backend_plan.approved.pop((id(node), operation), None)
 
     def _range_fits(self, interval: Optional[IntegerInterval], target_type: Optional[Type]) -> bool:
-        if not isinstance(target_type, PrimitiveType) or target_type.name not in INTEGER_RANGES or interval is None:
+        if interval is None:
             return False
-        low, high = INTEGER_RANGES[target_type.name]
-        return interval.contains(low, high)
+        if isinstance(target_type, PrimitiveType) and target_type.name in INTEGER_RANGES:
+            low, high = INTEGER_RANGES[target_type.name]
+            return interval.contains(low, high)
+        if (
+            isinstance(target_type, GenericParamType)
+            and target_type.constraint is not None
+            and target_type.constraint.types
+            and all(
+                isinstance(member, PrimitiveType) and member.name in INTEGER_RANGES
+                for member in target_type.constraint.types
+            )
+        ):
+            return all(
+                interval.contains(*INTEGER_RANGES[member.name])
+                for member in target_type.constraint.types
+            )
+        return False
 
     def _float_to_int_is_proven(self, node: Optional[ASTNode], target_type: Type) -> bool:
         if node is None or node.kind != NodeKind.LITERAL or node.literal_kind != LiteralKind.FLOAT:

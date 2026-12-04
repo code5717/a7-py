@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { readRegistry, renderMarkdown, exportsFor, BASE, ORIGIN } from './content'
+import { highlightCode } from './highlight'
+
+function stripHighlightSpans(html: string): string {
+  return html.replace(/<span class="tok-[a-z-]+">|<\/span>/g, '')
+}
 
 describe('Markdown publication requirements', () => {
   test('literal code survives HTML escaping and raw HTML never becomes executable markup', () => {
@@ -9,8 +14,38 @@ describe('Markdown publication requirements', () => {
     expect(html).not.toContain('href="javascript:')
     expect(html).toContain('&lt;script&gt;')
     const literalCode = html.match(/<code[^>]*>([\s\S]*?)<\/code>/)?.[1]
-    expect(literalCode?.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trimEnd())
+    expect(literalCode).toContain('<span class="tok-keyword">if</span>')
+    expect(literalCode).toContain('&lt;tag&gt;')
+    expect(stripHighlightSpans(literalCode ?? '').replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trimEnd())
       .toBe('if a < b && b > 0 { io.println("<tag>") }')
+  })
+
+  test('compile-time highlighter tokenizes A7, bash, JSON, and Zig losslessly', () => {
+    const a7 = '/* outer /* inner */ */\nidentity($T) :: fn(x: $T, n: i32) $T {\n    @type_set(x)\n    ret x // ok\n}\n'
+    const a7Html = highlightCode(a7, 'a7')
+    expect(a7Html).toContain('<span class="tok-comment">/* outer /* inner */ */</span>')
+    expect(a7Html).toContain('<span class="tok-generic">$T</span>')
+    expect(a7Html).toContain('<span class="tok-keyword">fn</span>')
+    expect(a7Html).toContain('<span class="tok-type">i32</span>')
+    expect(a7Html).toContain('<span class="tok-builtin">@type_set</span>')
+    expect(stripHighlightSpans(a7Html)).toBe(a7)
+
+    const bash = 'uv run a7 build examples/001_hello.a7 --profile release # build\n'
+    const bashHtml = highlightCode(bash, 'bash')
+    expect(bashHtml).toContain('<span class="tok-function">uv</span>')
+    expect(bashHtml).toContain('<span class="tok-builtin">--profile</span>')
+    expect(bashHtml).toContain('<span class="tok-comment"># build</span>')
+    expect(stripHighlightSpans(bashHtml)).toBe(bash)
+
+    const json = '{"status": "ok", "exit_code": 0, "valid": true}'
+    const jsonHtml = highlightCode(json, 'json')
+    expect(jsonHtml).toContain('<span class="tok-type">&quot;status&quot;</span>')
+    expect(jsonHtml).toContain('<span class="tok-number">0</span>')
+    expect(jsonHtml).toContain('<span class="tok-literal">true</span>')
+
+    const { html: statusHtml } = renderMarkdown('# Status\n\n| Area | Status |\n| --- | --- |\n| Zig | supported |\n| Refs | limited |\n')
+    expect(statusHtml).toContain('<td><span class="status-badge status-supported">supported</span></td>')
+    expect(statusHtml).toContain('<td><span class="status-badge status-limited">limited</span></td>')
   })
 
   test('nested instructions, blockquotes and tables retain their document structure', () => {
@@ -141,4 +176,50 @@ test('agent export preserves inline and indented code that looks like links', as
   expect(full).toContain(nested)
   expect(full).toContain(indented)
   expect(full).toContain('[Real link](/a7-py/docs/start.md)')
+})
+
+test('workbench data matches live repository example sources and valid struct layouts', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const path = await import('node:path')
+  const wbPath = path.resolve(import.meta.dir, '../content/workbench.json')
+  const wb = JSON.parse(await readFile(wbPath, 'utf8'))
+  for (const key of ['a7_to_zig', 'memory_layout', 'explicit_safety']) {
+    const sample = wb[key]
+    expect(sample).toBeDefined()
+    const repoSource = (await readFile(path.resolve(import.meta.dir, '../..', sample.source_path), 'utf8')).trim()
+    expect(sample.a7_source.trim()).toBe(repoSource)
+    expect(sample.zig_code).toContain('fn __a7_user_main()')
+    expect(sample.layout.line_bytes).toBe(64)
+    expect(sample.layout.structs.length).toBeGreaterThan(0)
+    for (const s of sample.layout.structs) {
+      expect(typeof s.size).toBe('number')
+      expect(s.fields.length).toBeGreaterThan(0)
+    }
+  }
+})
+
+test('overview exports its security note, public contract and direct Markdown twin', async () => {
+  const docs = await readRegistry()
+  const overview = docs.find(doc => doc.slug === 'index')!
+  expect(overview.markdown).toStartWith('# A7\n')
+  expect(overview.markdown).toContain('A7 is not a sandbox.')
+  expect(overview.headings.map(heading => heading.id)).toContain('public-contract')
+  const artifacts = exportsFor(docs)
+  expect(artifacts['llms.txt']).toContain(`(${ORIGIN}/docs/index.md)`)
+  expect(artifacts['llms-full.txt']).toContain(overview.markdown)
+})
+
+test('status figure recomputes chart widths and topic totals from its input', async () => {
+  const { renderStatusBreakdownSvg } = await import('./visuals')
+  const docs = await readRegistry()
+  const example = docs.flatMap(doc => doc.features)[0]
+  const html = renderStatusBreakdownSvg([
+    { ...example, topic: 'compiler', status: 'limited' },
+    { ...example, topic: 'language/types', status: 'limited' },
+    { ...example, topic: 'language/functions', status: 'supported' },
+  ])
+  expect(html).toContain('3 records')
+  expect(html).toContain('data-status="limited" data-records="2" x="1" width="2"')
+  expect(html).toContain('language/*')
+  expect(html).toContain('data-total="2">2')
 })

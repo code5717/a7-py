@@ -35,7 +35,7 @@ The browser's computed theme colors were checked, and final representative
 captures use the theme control's change handler with matching selection and
 rendered state. The initial screenshot labels were corrected before delivery.
 
-Evidence is in [ui-components-evidence](ui-components-evidence/). The source, interaction checks, and
+Raw browser evidence (`ui-components-evidence/`, pruned from the working tree and preserved in git history), the source, interaction checks, and
 site tests establish only the scoped component behavior they exercise.
 
 ## Checks

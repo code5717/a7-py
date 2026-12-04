@@ -2,7 +2,6 @@
 
 from a7.parser import parse_a7
 from a7.ast_nodes import NodeKind
-from a7.errors import ParseError
 
 
 class TestMissingStructs:
@@ -165,7 +164,12 @@ class TestMissingMatchStatements:
         }
         """
         ast = parse_a7(code)
-        # Should parse match with multiple patterns and ranges
+        match_stmt = ast.declarations[0].body.statements[1]
+        assert match_stmt.kind == NodeKind.MATCH
+        assert len(match_stmt.cases) == 2
+        assert len(match_stmt.cases[0].patterns) == 3
+        assert len(match_stmt.cases[1].patterns) == 1
+        assert match_stmt.cases[1].patterns[0].kind == NodeKind.PATTERN_RANGE
 
     def test_match_wildcard_pattern(self):
         """Test parsing wildcard pattern '_' in match statements."""
@@ -332,7 +336,13 @@ class TestMissingExpressionConstructs:
         }
         """
         ast = parse_a7(code)
-        # Should parse nested field access correctly
+        expr = ast.declarations[0].body.statements[0].value
+        assert expr.kind == NodeKind.FIELD_ACCESS
+        assert expr.field == "name"
+        assert expr.object.kind == NodeKind.FIELD_ACCESS
+        assert expr.object.field == "person"
+        assert expr.object.object.kind == NodeKind.IDENTIFIER
+        assert expr.object.object.name == "employee"
 
 
 class TestMissingTypeAnnotations:

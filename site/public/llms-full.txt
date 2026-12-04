@@ -4,82 +4,23 @@ Source: https://code5717.github.io/a7-py/docs/index.md
 
 # A7
 
-A7 checks `.a7` source in Python, emits one Zig file, and builds a native program
-with Zig 0.17.1. Start below, then read the tour or the language reference.
+Explicit systems code compiled to Zig. From a [configured checkout](/a7-py/docs/start.md):
 
-## Start in two minutes
-
-From a [configured checkout](/a7-py/docs/start.md), check and run the hello
-example:
-
-```bash
-uv run a7 check examples/001_hello.a7
+```sh
 uv run a7 run examples/001_hello.a7
 ```
 
-Expected output:
-
-```text
-Hello, World!
-```
-
-Executable programs import modules such as `std/io` and define a parameterless
-`main :: fn()`. `check` validates without writing files, and `run` builds and
-runs a temporary binary. Run `uv run a7 build examples/001_hello.a7 -o hello` to
-keep the executable, or `uv run a7 examples/001_hello.a7` to emit Zig source
-only. If setup fails, match the symptom in
-[Get started](/a7-py/docs/start.md#common-setup-failures) before retrying.
+Follow the [tour](/a7-py/docs/tour.md), browse the [language reference](/a7-py/docs/language.md), or check [feature support](/a7-py/docs/status.md).
 
 ## Pipeline
 
-1. A7 source enters the Python compiler.
-2. The compiler checks syntax, types, language rules, and safety obligations.
-3. The compiler writes Zig source.
-4. The separate Zig toolchain builds a native binary.
-5. Your operating system runs that binary.
+Python checks the A7 source and emits Zig. Zig 0.17.1 builds the native executable. See [compiler modes](/a7-py/docs/compiler.md#pipeline).
 
-The boundary is the generated `.zig` file. See the expanded
-[compiler pipeline](/a7-py/docs/compiler.md#pipeline).
-
-## Read order
-
-- [Get started](/a7-py/docs/start.md): install the toolchain, compile a program, and fix setup failures.
-- [Tour](/a7-py/docs/tour.md): learn core syntax through short runnable excerpts.
-- [Examples](/a7-py/docs/examples.md): browse checked-in programs and their expected output.
-- [Language reference](/a7-py/docs/language.md): check exact syntax, types, and compiler rules.
-- [Standard library](/a7-py/docs/stdlib.md): read supported `std/io` and `std/math` calls.
-- [Compiler](/a7-py/docs/compiler.md): use CLI modes, build profiles, JSON output, and exit codes.
-- [Status](/a7-py/docs/status.md): check known gaps and planned work before choosing A7.
-- [Agent usage](/a7-py/docs/agent-usage.md): retrieve Markdown twins and structured metadata.
-
-## Experimental status
-
-A7 is pre-1.0. A passing example does not prove that similar programs work.
-Source recursion is rejected. Generic specialization, module typing, integer
-overflow rules, reference aliasing, and lifetime checks all have open limits.
-Tensors, automatic memory management, and concurrency are not implemented yet.
-Read [Status](/a7-py/docs/status.md) before starting a project in A7.
-
-> A7 is not a sandbox. Compiled programs run with your account's permissions.
-> Only compile and execute source you trust.
-
-## Repository docs
-
-[README](https://github.com/code5717/a7-py/blob/master/README.md) and the
-[release checklist](https://github.com/code5717/a7-py/blob/master/docs/RELEASE.md)
-are the authoritative guides for CLI usage and builds. The
-[specification](https://github.com/code5717/a7-py/blob/master/docs/SPEC.md)
-describes language semantics, while
-[STATUS.md](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md)
-records implementation gaps. Reference pages qualify specification claims
-against current compiler evidence; research proposals are not implemented features.
+> A7 is not a sandbox. Compiled programs run with your account's permissions. Only compile and execute source you trust.
 
 ## Public contract
 
-Every page has a Markdown twin at `/a7-py/docs/*.md`, including nested language
-topics. Agents should start at [llms.txt](/a7-py/llms.txt), read the
-[manifest](/a7-py/docs/manifest.json) for page and feature metadata, or fetch the
-[full corpus](/a7-py/llms-full.txt) when the whole site is needed.
+Each page has a Markdown twin under `/a7-py/docs/`. Use the [topic index](/a7-py/llms.txt), [feature manifest](/a7-py/docs/manifest.json), or [full corpus](/a7-py/llms-full.txt).
 
 ---
 
@@ -141,7 +82,7 @@ Hello, World!
 Build and keep a native executable:
 
 ```bash
-uv run a7 build examples/001_hello.a7 -o hello
+uv run a7 build examples/001_hello.a7 --output hello
 ./hello
 ```
 
@@ -1123,21 +1064,9 @@ Reachable `nil` or out-of-bounds accesses fail at semantic exit 6 in both execut
 
 ## Array storage
 
-1. The fixed array owns four elements, `[10, 20, 30, 40]`, at positions 0 through 3.
-2. The slice `array[1..3]` refers to positions 1 and 2 in that same storage.
-3. The view contains 20 and 30. Its length is 2, and its end bound excludes position 3.
-
-The slice is a view, not a new owned array. Keep the backing storage alive while using it.
-
 ## Slices and bounds
 
 A slice type is `[]T`. `values[start..end]` selects elements from `start` up to (not including) `end`; omit `start` or `end` to default to `0` or `.len`. Bounds must satisfy `0 <= start <= end <= len`, and indexing requires `0 <= index < len`.
-
-| Storage or view | Positions | Meaning |
-| --- | --- | --- |
-| Array `[10, 20, 30, 40]` | 0, 1, 2, 3 | Four owned elements |
-| Slice `array[1..3]` | 1, 2 in the backing array | View containing 20 and 30 |
-| Slice length | 2 | Number of elements in the view |
 
 An inferred slice binding keeps its `[]T` type even when initialized from a fixed array, so a mutable slice variable can be reassigned to a slice of another length:
 
@@ -1367,7 +1296,7 @@ Generic parameter names must start with a letter after `$` (for example `$T1` is
 ## Evidence
 
 - [examples/014_generics.a7](https://github.com/code5717/a7-py/blob/master/examples/014_generics.a7)
-- [a7/generics.py](https://github.com/code5717/a7-py/blob/master/a7/generics.py)
+- [a7/types.py](https://github.com/code5717/a7-py/blob/master/a7/types.py)
 - [test/test_semantic_generics.py](https://github.com/code5717/a7-py/blob/master/test/test_semantic_generics.py)
 - [a7/tokens.py](https://github.com/code5717/a7-py/blob/master/a7/tokens.py)
 - [docs/STATUS.md](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md)
@@ -1398,25 +1327,11 @@ defer del value_box
 value_box.value = 42
 ```
 
-The early return proves `value_box` is non-nil on the remaining path. Unchecked reference field access is rejected.
-
 ## Reference access
-
-1. `new Box` produces a reference that may be nil.
-2. The nil branch exits before any field access.
-3. The surviving branch accesses `value_box.value` and schedules `defer del value_box`.
-
-The guard supplies the non-nil fact used by the safety pass. Cleanup ends the allocation lifetime; complete alias analysis remains unfinished.
 
 ## Reference parameters
 
 Pass an ordinary lvalue to a `ref T` parameter; the compiler handles referencing internally. Access fields through `.` after a `nil` check. There is no public address-of or dereference operator, and no separate borrow/mutate/consume parameter mode.
-
-| Step | Binding or storage | Effect |
-| --- | --- | --- |
-| Caller declares `counter` | Value struct in caller storage | Owns the current field value |
-| Caller uses `increment(counter)` | Function accepts `ref Counter` | Compiler passes checked access to that storage |
-| Callee updates `counter.value` | Same field in caller storage | Caller observes the update |
 
 This complete program prints `42`:
 
@@ -1774,28 +1689,11 @@ Source: https://code5717.github.io/a7-py/docs/compiler.md
 
 # Compiler
 
-The CLI entry point is `a7.cli:main`. Run `uv run a7` from a synced checkout,
-or use the equivalent `uv run python main.py` wrapper. Zig is the only public
-backend. File-first commands emit Zig source, while `build` and `run` also
-invoke Zig 0.17.1.
+Run `uv run a7` from a synced checkout. Zig 0.17.1 builds native programs.
 
 ## Pipeline
 
-1. Read the input source.
-2. Tokenize it into literals, identifiers, keywords, and punctuation.
-3. Parse tokens into an abstract syntax tree.
-4. Resolve names and imports, including file-backed modules.
-5. Check types and validate language rules, including the source recursion ban.
-6. Plan and discharge safety obligations for risky operations.
-7. Preprocess the AST for backend emission.
-8. Emit one combined Zig file.
-9. For `build` and `run`, invoke Zig to build a native binary.
-10. For `run`, execute the binary.
-
-File-first compilation and `check` stop before the native build. A7 compilation
-success alone does not guarantee that Zig can build or run the output. The
-[example verifier](https://github.com/code5717/a7-py/blob/master/scripts/verify_examples_e2e.py)
-tests compilation, Zig builds, and stdout fixtures together.
+`--output` sets the path to the emitted Zig file in compile mode or to the executable in `build`.
 
 ## Workflow commands
 
@@ -1803,16 +1701,14 @@ tests compilation, Zig builds, and stdout fixtures together.
 | --- | --- |
 | `a7 --version` | Print the installed package version. |
 | `a7 doctor [--format FORMAT]` | Report package, Python, platform, and Zig versions (`json` adds capabilities). |
-| `a7 check FILE [--format FORMAT] [--lib] [--timings]` | Run the full A7 frontend without writing files or requiring Zig. |
-| `a7 build FILE [--output PATH] [--profile PROFILE] [--timings]` | Build a native executable, defaulting to `./<source-stem>`. |
-| `a7 run FILE [--profile PROFILE] [--timings] -- [ARGS]` | Build a temporary executable and run it in the caller's working directory. |
+| `a7 check FILE [--format FORMAT] [--layout] [--lib] [--timings]` | Run the full A7 frontend without writing files or requiring Zig. |
+| `a7 build FILE [--output PATH] [--profile PROFILE] [--no-nonwrap] [--timings]` | Build a native executable, defaulting to `./<source-stem>`. |
+| `a7 run FILE [--profile PROFILE] [--no-nonwrap] [--timings] -- [ARGS]` | Build a temporary executable and run it in the caller's working directory. |
 
 ### `check` and `doctor`
 
-`check` emits human output by default or `--format json`. Entry files must
-define `main :: fn()` with no parameters or return value; missing `main` exits
-with code 6 and suggests `--lib`. `check --lib` checks library files without an
-entry point, and imported modules never need `main`. `--timings` reports stage
+`check` prints human-readable output by default and accepts `--format json`.
+A missing entry point exits with code 6 and suggests `--lib`. `--timings` reports stage
 wall times (`tokenize`, `parse`, `semantic`, `safety`, `codegen`), and `build`
 and `run` add the Zig `build-exe` step. JSON payloads include `stages.*.ms`
 whenever a stage ran, without changing emitted Zig.
@@ -1836,9 +1732,8 @@ A7 source file, an imported module, a filesystem alias of either, or a
 directory.
 
 `run` forwards arguments after `--` to the compiled process and returns its exit
-status (signal termination maps to `128 + signal` on Unix). This is a process
-boundary only: A7 `main` takes no arguments or return value, and the standard
-library has no argument-reading API yet.
+status (signal termination maps to `128 + signal` on Unix). A7 `main` takes no
+arguments, and the standard library has no argument-reading API yet.
 
 ## Legacy CLI modes
 
@@ -1866,8 +1761,12 @@ support.
 | `--doc-out PATH` | Markdown report path in `compile`, `pipeline`, or `doc` modes |
 | `--doc-out auto` | Replace the input suffix with `.md` |
 | `--backend` | `zig` (default); unknown backends fail |
+| `--build-profile` | `debug` (default), `release`, or `fast` passed to Zig codegen |
+| `--no-nonwrap` | Force wrapping integer arithmetic in `release` and `fast` builds |
+| `--lib` | Compile as a library without requiring a `main :: fn()` entry point |
 | `--verbose`, `-v` | Show detailed compiler output in human format (prefer `--verbose`) |
 | `--timings` | Report per-stage wall times; JSON includes `stages.*.ms` |
+| `--version` | Print the installed package version and exit |
 | `--help`, `-h` | Show CLI usage, modes, exit codes, and short aliases |
 
 ```bash
@@ -1974,10 +1873,10 @@ and [error-stage verifier](https://github.com/code5717/a7-py/blob/master/scripts
 
 ## Entry points and import cycles
 
-A root `main` function must take no parameters and return no value. Files
-without `main` still compile as libraries (`check --lib` or file-first
-emission) with no inferred entry point. Circular file imports fail with a
-circular-dependency diagnostic.
+Executable entry files require `main :: fn()` with no parameters or return
+value. Use `a7 check --lib FILE` or `a7 --lib FILE` for libraries without an
+entry point. Imported modules never need `main`. Circular file imports produce
+a circular-dependency diagnostic.
 
 ---
 
@@ -1985,116 +1884,35 @@ Source: https://code5717.github.io/a7-py/docs/status.md
 
 # Implementation status
 
-A7 is experimental and pre-1.0. Native builds target Zig 0.17.1 on Linux
-x86_64 with Python 3.13. A passing example suite does not prove full
-specification compliance or complete memory safety. The authoritative gap list
-lives in [docs/STATUS.md](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md).
+A7 is pre-1.0. Native builds target Linux x86_64 with Python 3.13 and Zig 0.17.1.
 
 ## Current surface
 
-| Area | Status | Qualification |
-| --- | --- | --- |
-| Zig source emission | supported | Only public backend; targets Zig 0.17.1. |
-| Primitive values, functions, loops, structs | supported | See the language reference and runnable examples for restrictions. |
-| References and explicit allocation | limited | Nil guards, tracked fields, joined-allocation field nil/deletion tracking, `ref` union `match` checks, and `implicit_ref_args` non-heap `del` rejections exist; full lifetime guarantees are incomplete. |
-| Generic functions and structs | limited | Simple top-level specialization works; call-chain propagation is incomplete. |
-| File modules | limited | Separate file scopes, qualified declarations, and underscore privacy emit one combined Zig file; import aliases stay local. |
-| Fixed arrays and slices | limited | Bounds checking exists; `new [N]T` heap fixed-array allocation is rejected. |
-| `std/io` and `std/math` | limited | Registered calls only; see exact signatures and limits. |
-| Source recursion | unavailable | Rejected by semantic validation; use iterative algorithms. |
-
-Implemented compiler behavior also includes:
-
-- **Exact-fit constants and numeric precision**: exact arithmetic with
-  destination fitting enforces SPEC Appendix C growth, work, retention, and
-  depth limits. Integer literal/range overlap checks preserve precision beyond
-  `2^53`. Constant float `%` matches runtime truncation toward zero with the
-  dividend's sign.
-- **Control flow and scopes**: `else if` arms preserve separate lexical scopes
-  and parent bindings after shadowing. Unlabeled `break` and `continue` in
-  `match` arms target the enclosing loop, and reversed constant match ranges
-  exit 6. Labeled loops with untargeted labels omit unused Zig labels.
-- **Indexed guards and array references**: reference-to-fixed-array indexing
-  supports primitive element reads and writes when bounds and non-nil checks
-  pass. Single-return Boolean functions and eligible local Boolean cells feed
-  indexed guard facts (true or unknown guards with `nil` reject at exit 6).
-- **Tooling**: `a7 check FILE --layout` reports struct offsets, size, and
-  cache-line layout matching Debug and ReleaseSafe binaries. `scripts/bench_perf.py`
-  supports pinned regression gating (`--gate`) and report-only runs.
+The compiler emits Zig for primitive values, functions, loops and structs. The [feature manifest](/a7-py/docs/manifest.json) documents restrictions on references, generics, file modules and slices.
 
 ## Work and verification
 
-The [delivery roadmap](https://github.com/code5717/a7-py/blob/master/docs/plan/delivery-roadmap.md)
-and [STATUS.md](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md)
-track active work. All audited compiler AST traversals use explicit worklists
-with an empty recursion allowlist, and deep pipeline tests run at Python
-recursion limit 100. A7 source recursion remains banned at compile time.
+The [implementation status](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md) tracks open compiler work. The [release checks](/a7-py/docs/release.md) cover frontend validation, native builds and execution.
 
 ## Known gaps
 
-| Topic | Current restriction | Reference |
-| --- | --- | --- |
-| Modules | Selected imports bind public names; `using import` rejects with alias guidance; overlong paths fail at exit 3. Parsed import forwarding exits 6; multi-dot type/literal syntax keeps parser exit 5. | [Modules](/a7-py/docs/language/modules.md) |
-| Numeric operations | Integer `+`, `-`, and `*` wrap. Runtime shifts are checked; signed min-value `/`, unary `-`, and `math.abs` wrap. | [Operators](/a7-py/docs/language/operators.md) |
-| Unions | Tagged-union payload matching works; complete discriminant proofs remain unfinished. | [Aggregate types](/a7-py/docs/language/aggregate-types.md) |
-| Memory | Full `ref`/`del` alias behavior and ownership/lifetime guarantees remain incomplete. | [Memory](/a7-py/docs/language/memory.md) |
-| Generics | Concrete initializers, nested array arms, `$N` literals/inference/forwarding, arity and `$T + $U` / unsigned-negation checks, generic `string`-payload `match` guards, uncalled/imported generic escape rejections, and immutable same-file/imported/global aliases are checked. Mutable, captured, and aggregate callback origins remain incomplete. | [Generics](/a7-py/docs/language/generics.md) |
-| Functions | Multiple returns, destructuring, and user variadics are cut (parse exit 5 / semantic exit 6). | [Functions](/a7-py/docs/language/functions.md) |
-| Standard library | Prelude `Option`/`Result` and registered `std/io` and `std/math` calls work. Collections and `std/mem`/`std/string` remain unavailable. | [Standard library](/a7-py/docs/stdlib.md) |
-
-Open compiler gaps tracked for V1 include:
-
-- **Alias and lifetime safety**: the executable entry check evaluates only a
-  complete readonly summary of parameterless `main` (`--lib` has no entry
-  root). Implicitly borrowed non-heap `del` (`implicit_ref_args`),
-  joined-allocation `b.ptr = nil` alias invalidation, and joined-allocation
-  `del b.ptr` on selected fields are rejected, while effectful entries,
-  broader loop/callee field-alias tracking, stack-escape rejection, direct
-  stack or inline `del`, and general lifetime proofs remain incomplete. See the
-  [safety contract](https://github.com/code5717/a7-py/blob/master/docs/SAFETY_CONTRACT.md).
-- **Language restrictions**: scalar-filled fixed arrays, runtime generic dispatch,
-  and closure capture lowering remain rejected or incomplete.
-- **Safety and indexing edges**: unresolved nil-call conditions, effectful
-  indices, selected reference-array fields, `ref` slicing, and general
-  reference-element ownership remain incomplete.
-
-See [recorded checks](https://github.com/code5717/a7-py/blob/master/site/docs/content-verification.md)
-for probe outputs and exact diagnostics.
+- [Memory](/a7-py/docs/language/memory.md) checks nil guards and some uses after deletion. General alias, stack-escape and lifetime proofs remain incomplete.
+- [Generics](/a7-py/docs/language/generics.md) support top-level specialization. Mutable and captured callback origins remain open.
+- [Arrays](/a7-py/docs/language/arrays-strings.md) support fixed storage and slice views. Heap fixed arrays and slicing through array references are rejected.
+- [Functions](/a7-py/docs/language/functions.md) have one return value. Source recursion, destructuring and user variadics are unavailable.
+- See [modules](/a7-py/docs/language/modules.md), [operators](/a7-py/docs/language/operators.md) and [unions](/a7-py/docs/language/aggregate-types.md) for their individual restrictions.
 
 ## Planned work
 
-V1 publication requires core language and automatic memory, standard libraries
-and tooling, structured concurrency, CPU AI, actual GPU execution, and an A7
-compiler with self-hosting parity (decision L73). Python remains the bootstrap
-compiler while Zig handles generated code and native builds.
-
-- **Automatic memory**: candidate designs are compared in
-  [P-MEM-mechanism-selection](https://github.com/code5717/a7-py/blob/master/docs/plan/packets/P-MEM-mechanism-selection.md),
-  awaiting ledger approval after L38 measurements.
-- **GPU execution**: local Vulkan experiments are deferred to Zig GPU research
-  under L75 without waiving the V1 GPU requirement.
-- **Compile performance**: `--timings` (`stages.*.ms` in JSON) records rewrite
-  baselines for the Zig build hop and frontend passes without parallelizing the
-  Python compiler.
-
-See the [delivery roadmap](https://github.com/code5717/a7-py/blob/master/docs/plan/delivery-roadmap.md)
-and [decision ledger](https://github.com/code5717/a7-py/blob/master/docs/plan/decisions.md).
+V1 calls for automatic memory management, a larger standard library, structured concurrency, CPU AI, GPU execution and a self-hosting compiler. The [roadmap](https://github.com/code5717/a7-py/blob/master/docs/plan/delivery-roadmap.md) tracks delivery. The [decision ledger](https://github.com/code5717/a7-py/blob/master/docs/plan/decisions.md) records scope changes.
 
 ## Not currently available
 
-A7 has no package registry, full language server, runtime sandbox, file I/O
-module, or network I/O module. Compiler acceptance alone never proves that a
-program builds or runs under Zig.
+A7 has no package registry, full language server or runtime sandbox. The [standard library](/a7-py/docs/stdlib.md) has no file or network I/O modules.
 
 ## Interpreting evidence
 
-Reference labels distinguish `supported`, `limited`, `unavailable`, `planned`,
-and `unverified` behavior. Evidence links point to compiler code, tests,
-fixtures, or explicit status records; a source revision identifies a checkout
-and does not certify correctness. See the
-[audit index](https://github.com/code5717/a7-py/blob/master/docs/audits/README.md)
-for dated investigations and [Release](/a7-py/docs/release.md) for release
-gates.
+Each manifest record lists its topic, support level, limits and evidence. A passing example verifies the case it exercises. The [audit index](https://github.com/code5717/a7-py/blob/master/docs/audits/README.md) links dated investigations.
 
 ---
 
@@ -2102,7 +1920,7 @@ Source: https://code5717.github.io/a7-py/docs/project.md
 
 # Project
 
-A7's compiler is written in Python. The documentation site uses Bun, Tailwind
+A7's compiler is written in Python. The documentation site uses Bun, plain
 CSS, and static HTML, served on GitHub Pages under `/a7-py/`.
 
 ## Contributing
@@ -2207,7 +2025,8 @@ publishes packages.
 
 The compiler gate covers release version and mutation target checks; Zig-free
 source compile checks (`verify_sources_check.py`); tokenizer, parser, semantic,
-and codegen tests; example E2E runs; debug, release, and fast native artifacts;
+and codegen tests; debug, release, and fast native example builds and golden
+E2E checks (`build_examples.py`); the bench performance check (`bench_perf.py`);
 the CLI error-stage matrix; docs style; secrets scanning; packaging; and
 clean-venv wheel and sdist installs (pass `--no-zig` or `--fast` to
 `./run_all_tests.sh` locally when Zig is absent). Installed binaries must build

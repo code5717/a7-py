@@ -43,7 +43,8 @@ serves `manifest.json` with a JSON content type, and redirects only known
 legacy page names.
 
 `bun run sync:exports` writes tracked exports explicitly; ordinary builds write
-only to `dist/`. An [isolated negative control](evidence/export-checks.json)
+only to `dist/`. An isolated negative control (`evidence/export-checks.json`,
+pruned from the working tree and preserved in git history)
 confirmed `bun run check:exports` exits 1 when an export is stale, and before/after
 hashes confirmed `bun run build` leaves public files untouched. The Pages
 workflow checks types, coverage, publication tests, export freshness, and links
@@ -53,13 +54,13 @@ before deploying.
 
 | Check | Observed result (2026-09-19) | Evidence |
 | --- | --- | --- |
-| `bun run check` | Pass (TypeScript, coverage, ten publication/server tests, build, exports, links) | [Site check](evidence/site-check.log) |
+| `bun run check` | Pass (TypeScript, coverage, ten publication/server tests, build, exports, links) | `evidence/site-check.log` (git history) |
 | Source-derived coverage | 428 records match the 2026-09-19 inventory and coverage matrix | [Checker](../scripts/check-coverage.py) |
-| Published resources | 1,318 local links/resources and 172 search targets resolve | [Site check](evidence/site-check.log) |
-| Complete website A7 snippets | Ten standalone code fences compile and run natively | [Observed source and output](evidence/standalone-snippets.json) |
+| Published resources | 1,318 local links/resources and 172 search targets resolve | `evidence/site-check.log` (git history) |
+| Complete website A7 snippets | Ten standalone code fences compile and run natively | `evidence/standalone-snippets.json` (git history) |
 | Repository examples | 43/43 examples at that snapshot compile, build, run, and match golden output | [Example results](examples-verification.json) |
 | Focused reference and stdlib probes | Valid cases pass; rejections and native failures documented | [Content verification](content-verification.md) |
-| Full release gate | 9/9 checks pass, exit 0 | [Full log](evidence/full-release-gate.log) |
+| Full release gate | 9/9 checks pass, exit 0 | `evidence/full-release-gate.log` (git history) |
 | Browser layout | 30 route/width/theme cases and 46 all-page/width cases pass H1 and overflow checks | [Browser report](browser-verification.md) |
 | Agent retrieval | Five selective retrieval tasks pass; manifest JSON and 404 confirmed | [Retrieval report](agent-retrieval.md) |
 

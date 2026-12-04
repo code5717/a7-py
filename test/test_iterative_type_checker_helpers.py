@@ -22,17 +22,6 @@ def limited_stack():
         sys.setrecursionlimit(previous)
 
 
-@pytest.mark.parametrize("leaf, returns", [(NodeKind.RETURN, True), (NodeKind.BREAK, False)])
-def test_deep_final_statement_return_classification(leaf, returns):
-    node = ASTNode(kind=leaf)
-    for _ in range(300):
-        node = ASTNode(kind=NodeKind.BLOCK, statements=[node])
-    checker = TypeCheckingPass(SymbolTable())
-    with limited_stack():
-        actual = checker._statement_always_returns(node)
-    assert actual is returns
-
-
 def test_deep_range_diagnostic_keeps_start_end_order():
     node = ASTNode(kind=NodeKind.LITERAL, literal_kind=LiteralKind.INTEGER, literal_value=42)
     for _ in range(300):

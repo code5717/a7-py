@@ -19,7 +19,7 @@ Tree walks and nested function annotation use explicit stacks.
 from typing import Optional, List, Set, Dict
 from .ast_nodes import (
     ASTNode, NodeKind, LiteralKind, BinaryOp, UnaryOp,
-    create_literal, create_primitive_type, SourceSpan,
+    create_primitive_type,
 )
 
 
@@ -27,7 +27,7 @@ from .ast_nodes import (
 _AST_LIST_ATTRS = (
     'declarations', 'statements', 'parameters', 'arguments',
     'fields', 'variants', 'field_inits', 'elements',
-    'cases', 'else_case', 'patterns', 'imported_items',
+    'cases', 'else_case', 'patterns',
     'generic_params', 'where_clause', 'parameter_types', 'types',
     'type_args', 'type_arguments',
 )

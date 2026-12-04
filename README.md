@@ -82,10 +82,10 @@ parameters and `$N` value parameters. Start with the
 [language tour](examples/037_language_tour.a7) or browse the
 [example index](examples/README.md).
 
-Source recursion is banned. The compiler rejects user variadic parameters and
-multi-declarations at semantic exit 6, and the parser cuts destructuring and
-multi-return forms at exit 5. Use a slice for a variable number of arguments or
-a named struct for multiple results. The specification covers
+Source recursion is banned. The compiler rejects user variadic parameters at
+semantic exit 6, and the parser cuts multi-declaration/destructuring bindings
+and multi-return forms at exit 5. Use a slice for a variable number of
+arguments or a named struct for multiple results. The specification covers
 [generic constraints](docs/SPEC.md#73-type-sets-and-constraints),
 [pattern matching](docs/SPEC.md#52-pattern-matching), and
 [implementation limits](docs/SPEC.md#appendix-c-implementation-limits) for exact

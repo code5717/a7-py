@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared Zig toolchain discovery, version check, cache, and job helpers."""
 
 from __future__ import annotations

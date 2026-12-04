@@ -12,10 +12,10 @@ from importlib.resources import files
 from typing import Any, Optional, Dict, Set
 
 from ..ast_nodes import ASTNode, NodeKind, LiteralKind, BinaryOp, UnaryOp, AssignOp
-from ..cast_classifier import CastClass
+from ..cast_classifier import CastClass, CastConversion, classify_cast_conversion
 from ..stdlib import StdlibRegistry
 from ..errors import CodegenError
-from ..passes.safety import BackendPlan
+from ..proof_discharge import BackendPlan
 from ..types import (
     ArrayType, EnumType, FunctionType, GenericInstanceType, GenericParamType,
     GenericValueArg, PointerType, PrimitiveType, ReferenceType, SliceType,
@@ -2937,20 +2937,21 @@ class ZigCodeGenerator(CodeGenerator):
             expr = (yield ("_emit_expr", (node.expression,)))
             source_type = getattr(node, "cast_source_type", None)
             cast_target_type = getattr(node, "cast_target_type", None)
-            source_name = getattr(source_type, "name", None)
-            target_name = getattr(cast_target_type, "name", None)
 
             if decision.kind is CastClass.LOSSLESS:
                 return f"@as({target_type}, {expr})"
-            if source_name in {"f32", "f64"} and target_name in {"f32", "f64"}:
+            conversion = decision.conversion or classify_cast_conversion(source_type, cast_target_type)
+            if conversion is CastConversion.FLOAT_TO_FLOAT:
                 return f"@as({target_type}, @floatCast({expr}))"
-            if source_name in {"f32", "f64"}:
+            if conversion is CastConversion.FLOAT_TO_INT:
                 return f"@as({target_type}, @intFromFloat({expr}))"
-            if target_name in {"f32", "f64"}:
+            if conversion is CastConversion.INT_TO_FLOAT:
                 return f"@as({target_type}, @floatFromInt({expr}))"
-            if self._is_nonnegative_integer_literal(node.expression):
-                return f"@as({target_type}, {expr})"
-            return f"@as({target_type}, @intCast({expr}))"
+            if conversion is CastConversion.INT_TO_INT:
+                if self._is_nonnegative_integer_literal(node.expression):
+                    return f"@as({target_type}, {expr})"
+                return f"@as({target_type}, @intCast({expr}))"
+            raise CodegenError("Zig backend: cast has ambiguous numeric conversion", node.span)
 
         if action == "_emit_if_expr":
             node, = payload

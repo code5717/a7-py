@@ -1,5 +1,5 @@
 """Terminal re-entry certificates preserve lifetime history and unsafe repeats."""
-import json,pprint
+import json
 from pathlib import Path
 import subprocess
 import sys

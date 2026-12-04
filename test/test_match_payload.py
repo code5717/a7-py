@@ -22,10 +22,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-from a7.tokens import Tokenizer
-from a7.parser import Parser
 from a7.passes.name_resolution import NameResolutionPass
 from a7.passes.type_checker import TypeCheckingPass
 from a7.passes.semantic_validator import SemanticValidationPass

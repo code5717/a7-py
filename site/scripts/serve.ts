@@ -14,6 +14,25 @@ function contentType(file: string): string {
   return 'application/octet-stream'
 }
 
+async function notFoundResponse(root: string, pathname: string): Promise<Response> {
+  const isAsset = /\.(?:json|md|txt|xml|css|js|svg|woff2|png|jpg|ico)$/.test(pathname)
+  if (!isAsset) {
+    const custom404 = path.join(root, '404.html')
+    try {
+      const resolved = await realpath(custom404)
+      if ((resolved === root || resolved.startsWith(root + path.sep)) && (await stat(resolved)).isFile()) {
+        return new Response(Bun.file(resolved), {
+          status: 404,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      }
+    } catch {
+      // Fall back to plain text 404 when no custom 404.html exists.
+    }
+  }
+  return new Response('Not found', { status: 404 })
+}
+
 export async function startPreview(directory: string, port: number) {
   const root = await realpath(directory)
   const inside = (file: string) => file === root || file.startsWith(root + path.sep)
@@ -38,11 +57,11 @@ export async function startPreview(directory: string, port: number) {
         if (!inside(file)) return new Response('Forbidden', { status: 403 })
         if ((await stat(file)).isDirectory()) file = await realpath(path.join(file, 'index.html'))
         if (!inside(file)) return new Response('Forbidden', { status: 403 })
-        if (!(await stat(file)).isFile()) return new Response('Not found', { status: 404 })
+        if (!(await stat(file)).isFile()) return await notFoundResponse(root, pathname)
         return new Response(Bun.file(file), { headers: { 'content-type': contentType(file) } })
       } catch (error) {
         if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
-          return new Response('Not found', { status: 404 })
+          return await notFoundResponse(root, pathname)
         }
         throw error
       }

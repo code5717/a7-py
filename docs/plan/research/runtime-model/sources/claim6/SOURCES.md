@@ -178,7 +178,7 @@ URL: https://www.intel.com/content/www/us/en/support/articles/000059422/processo
 Saved: intel-tsx-support.html -> intel-tsx-support.txt (HTML entity-decoded) / Read: 2026-09-18 / Kind: vendor doc
 Quote (grep-verified): "Intel® TSX will be disabled by default."
 Quote (grep-verified): "The processor will force abort all Restricted Transactional Memory (RTM) transactions by default."
-Quote (grep-verified): "A new CPUID bit CPUID.07H.0H.EDX[11](RTM_ALWAYS_ABORT) will be enumerated, which is set to indicate to updated software that the loaded microcode is forcing RTM abort."
+Quote (grep-verified): "A new CPUID bit `CPUID.07H.0H.EDX[11](RTM_ALWAYS_ABORT)` will be enumerated, which is set to indicate to updated software that the loaded microcode is forcing RTM abort."
 Quote (grep-verified): "Additionally, Intel TSX will be disabled by default in two additional CPUIDs with IPU 2021.2."
 Note: On the listed parts, IPU 2021.1+ microcode force-aborts all RTM transactions. Claims that
 TSX was *removed* from later microarchitectures appeared only in search snippets and secondary

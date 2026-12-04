@@ -21,7 +21,6 @@ from pathlib import Path
 from a7.errors import CompilerError
 from conftest import (
     expect_exit,
-    parse_program,
     run_semantic_analysis_strict as run_semantic_analysis,
 )
 

@@ -182,6 +182,14 @@ def run_semantic_analysis_strict(
 
 # `release` keeps Zig's runtime checks; `fast` drops them (ledger L64).
 ZIG_MODE = {"debug": "Debug", "release": "ReleaseSafe", "fast": "ReleaseFast"}
+PROFILES = tuple(ZIG_MODE)
+
+
+def no_core_dump() -> None:
+    """Disable core dumps for child processes expected to trap/abort."""
+    import resource
+
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
 def compile_program(source: str, tmp_path, *, profile: str = "debug",
@@ -220,8 +228,28 @@ def expect_exit(source: str, tmp_path, code: int, fragment: str, **options):
     return result
 
 
+def build_binary(source: str, tmp_path, zig: str, profile: str = "debug",
+                 timeout: int = 120):
+    """Compile `source` and build a native executable with Zig."""
+    import subprocess
+    from pathlib import Path
+
+    result = expect_ok(source, tmp_path, profile=profile)
+    cache = shared_zig_cache()
+    binary = Path(tmp_path) / f"program-{profile}"
+    build_proc = subprocess.run(
+        [zig, "build-exe", result.output_path, "-O", ZIG_MODE[profile],
+         "--cache-dir", str(cache / "local"),
+         "--global-cache-dir", str(cache / "global"),
+         "-femit-bin=" + str(binary)],
+        capture_output=True, text=True, timeout=timeout,
+    )
+    assert build_proc.returncode == 0, build_proc.stdout + build_proc.stderr
+    return binary
+
+
 def build_and_run(source: str, tmp_path, zig: str, *, profile: str = "debug",
-                  stdin: str = "", timeout: int = 120):
+                  stdin: str = "", timeout: int = 120, preexec_fn=None):
     """Compile, build with Zig, run the binary. Returns the CompletedProcess.
 
     Take the `zig` fixture so the pinned toolchain is asserted and the test is
@@ -230,19 +258,9 @@ def build_and_run(source: str, tmp_path, zig: str, *, profile: str = "debug",
     """
     import subprocess
 
-    result = expect_ok(source, tmp_path, profile=profile)
-    cache = shared_zig_cache()
-    binary = tmp_path / f"program-{profile}"
-    build = subprocess.run(
-        [zig, "build-exe", result.output_path, "-O", ZIG_MODE[profile],
-         "--cache-dir", str(cache / "local"),
-         "--global-cache-dir", str(cache / "global"),
-         "-femit-bin=" + str(binary)],
-        capture_output=True, text=True, timeout=timeout,
-    )
-    assert build.returncode == 0, build.stdout + build.stderr
+    binary = build_binary(source, tmp_path, zig, profile=profile, timeout=timeout)
     return subprocess.run([str(binary)], input=stdin, capture_output=True,
-                          text=True, timeout=timeout)
+                          text=True, timeout=timeout, preexec_fn=preexec_fn)
 
 
 def _run_profiles(profiles, source: str, tmp_path, zig: str, **options) -> str:

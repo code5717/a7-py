@@ -69,7 +69,7 @@ Generic parameter names must start with a letter after `$` (for example `$T1` is
 ## Evidence
 
 - [examples/014_generics.a7](https://github.com/code5717/a7-py/blob/master/examples/014_generics.a7)
-- [a7/generics.py](https://github.com/code5717/a7-py/blob/master/a7/generics.py)
+- [a7/types.py](https://github.com/code5717/a7-py/blob/master/a7/types.py)
 - [test/test_semantic_generics.py](https://github.com/code5717/a7-py/blob/master/test/test_semantic_generics.py)
 - [a7/tokens.py](https://github.com/code5717/a7-py/blob/master/a7/tokens.py)
 - [docs/STATUS.md](https://github.com/code5717/a7-py/blob/master/docs/STATUS.md)

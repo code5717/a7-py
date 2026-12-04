@@ -12,9 +12,7 @@ are in test_float_nonfinite_folding.py.
 
 from fractions import Fraction
 import math
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 

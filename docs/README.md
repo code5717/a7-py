@@ -51,18 +51,18 @@ The tables below index repository research and historical records.
 The [plan index](plan/README.md) maps work, approvals, and dated handoffs.
 [Status](STATUS.md) and the [delivery roadmap](plan/delivery-roadmap.md) track
 current todos. The [decision ledger](plan/decisions.md) records user approvals.
-The [continuation prompt](plan/goal-prompt.md) defines the approved scope for
-resuming compiler work.
 
 | Research or proposal | Scope |
 | --- | --- |
 | [Safety research](lang-safety/README.md) | Rationale, edge cases, and comparisons, with a historical [handoff](lang-safety/HANDOFF.md) and [decision record](lang-safety/08-decisions.md) |
 | [Memory plan](plan/memory.md) | Proposed automatic-memory design |
 | [Plan research](plan/research/README.md) | Advisory studies and reviews |
+| [Research index](research/README.md) | Advisory compiler, IR, GPU, and language-needs studies |
 | [Language inspirations](inspirations.md) | Ideas from other languages and their A7 dispositions |
 | [Array programming proposal](design/array-programming.md) | Proposed tensor and accelerator syntax |
 | [Learned compiler IR optimization](research/dl-ir-optimization-2026-10-04.md) | Research survey, with a [technical companion](research/dl-ir-methods-and-encodings-2026-10-04.md) on input encodings, rewrite search, and validation |
-| [Zig GPU research](research/2026-10-07-zig-gpu-support.md) | Toolchain evidence, including local compile-only observations |
+| [Language needs survey](research/language-needs/00-read-over.md) | Cross-language needs matrix covering correctness, stdlib, generics, numerics, memory, concurrency, and GPU tracks |
+| [Zig GPU research](research/2026-10-07-zig-gpu-support.md) | Toolchain evidence and [compile-only probe records](research/evidence/2026-10-07-zig-gpu/README.md) |
 
 <a id="historical-reports-and-artifacts"></a>
 
@@ -70,16 +70,17 @@ resuming compiler work.
 
 The [audit index](audits/README.md), [archived V1 plan](plan/archive/v1-plan-before-2026-10-16.md),
 and [archive notes](archive/README.md) preserve dated work and verification
-limits. [Error analysis](ERROR_ANALYSIS.md) describes the earlier 36-example
+limits. [Error analysis](archive/ERROR_ANALYSIS.md) describes the earlier 36-example
 compiler state. See [Status](STATUS.md) for current evidence.
-The [October site design record](design-system.md) preserves the earlier site's
+The [October site design record](archive/design-system.md) preserves the earlier site's
 layout and typography.
 
-The [pointer syntax analysis](POINTER_SYNTAX_ANALYSIS.pdf) is historical design
-material. The [specification](SPEC.md#35-reference-semantics) and
+The [pointer syntax analysis](archive/POINTER_SYNTAX_ANALYSIS.md) transcribes the
+historical pointer-syntax design PDF as Markdown. The
+[specification](SPEC.md#35-reference-semantics) and
 [safety contract](SAFETY_CONTRACT.md#reference-surface) describe the current
-reference syntax. Six alternate renderings remain in Git history after the
-user approved their removal on 2026-09-19.
+reference syntax. Seven original PDF renderings (including six alternate layouts
+removed on 2026-09-19) remain in Git history.
 
 To trace documentation changes in Git, run:
 

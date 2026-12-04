@@ -1,7 +1,6 @@
 """Reporting visits independent file scopes without changing lexical lookup."""
 import io
 from html import unescape
-from pathlib import Path
 
 from rich.console import Console
 

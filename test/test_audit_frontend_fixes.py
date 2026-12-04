@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
-from a7.ast_nodes import ASTNode, NodeKind
+from a7.ast_nodes import NodeKind
 from a7.ast_preprocessor import ASTPreprocessor
 from a7.compile import ExitCode
 from a7.errors import ErrorFormatter, SourceSpan, TokenizerError, TokenizerErrorType

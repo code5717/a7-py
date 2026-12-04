@@ -162,11 +162,6 @@ class Parser:
             self.position += 1
         return prev
 
-    def _step_back(self) -> None:
-        """Move back one token. Never moves before the start of input."""
-        if self.position > 0:
-            self.position -= 1
-
     def match(self, *token_types: TokenType) -> bool:
         """Check if current token matches any of the given types."""
         return self.current().type in token_types

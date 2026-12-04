@@ -5,8 +5,7 @@ This file tests the core parsing functionality that should work.
 """
 
 import pytest
-from a7.parser import parse_a7, Parser
-from a7.tokens import Tokenizer
+from a7.parser import parse_a7
 from a7.ast_nodes import NodeKind, LiteralKind, BinaryOp, UnaryOp
 from a7.errors import ParseError
 

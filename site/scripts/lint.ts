@@ -3,7 +3,31 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dir, '..')
 const DOCS = path.join(ROOT, 'public', 'docs')
-const REQUIRED = ['index.md', 'start.md', 'language.md', 'stdlib.md', 'compiler.md', 'status.md', 'release.md', 'agent-usage.md']
+const REQUIRED = [
+  'index.md',
+  'start.md',
+  'tour.md',
+  'examples.md',
+  'language.md',
+  'stdlib.md',
+  'compiler.md',
+  'status.md',
+  'project.md',
+  'release.md',
+  'agent-usage.md',
+  'language/syntax.md',
+  'language/declarations.md',
+  'language/types.md',
+  'language/operators.md',
+  'language/control-flow.md',
+  'language/functions.md',
+  'language/arrays-strings.md',
+  'language/aggregate-types.md',
+  'language/generics.md',
+  'language/memory.md',
+  'language/modules.md',
+  'language/builtins.md',
+]
 
 async function listFiles(dir: string): Promise<string[]> {
   const out: string[] = []
@@ -24,7 +48,11 @@ function fail(message: string) {
   console.error(message)
 }
 
-const docs = new Set((await readdir(DOCS)).filter((name) => name.endsWith('.md')))
+const docs = new Set(
+  (await listFiles(DOCS))
+    .filter((file) => file.endsWith('.md'))
+    .map((file) => path.relative(DOCS, file).split(path.sep).join('/')),
+)
 for (const file of REQUIRED) {
   if (!docs.has(file)) fail(`missing public doc: ${file}`)
 }

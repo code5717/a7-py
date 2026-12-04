@@ -1,4 +1,4 @@
-// L67 candidate, unqualified. External input: one ASCII byte plus newline.
+// External input: one ASCII byte plus newline.
 // Two independent heap buffers; 64 explicit element copies per original iteration.
 // Mutating source after copying must leave snapshot unchanged.
 // Native optimized inspection must confirm real copy/storage traffic remains.

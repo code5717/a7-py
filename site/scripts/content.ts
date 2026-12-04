@@ -3,8 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import legacy from "../content/legacy-anchors.json";
-import { diagrams } from "../content/diagrams";
 import { icon } from "./icons";
+import { highlightCode } from "./highlight";
 import { rewriteMarkdownLinks } from "./markdown-links";
 
 export const ROOT = path.resolve(import.meta.dir, "..");
@@ -75,11 +75,13 @@ export function renderMarkdown(markdown: string, slug = "index") {
           bash: "Terminal",
           sh: "Terminal",
           json: "JSON",
-          text: "Plain text",
+          zig: "Zig",
+          text: "Output",
           markdown: "Markdown",
         } as Record<string, string>
       )[language] || language;
-    return `<div class="code-block"><div class="code-toolbar"><span class="code-language">${escapeHtml(label)}</span><button type="button" class="copy" aria-label="Copy ${escapeHtml(label)} code" hidden>${icon("copy")}<span data-copy-label>Copy</span></button></div><pre tabindex="0" aria-label="${escapeHtml(label)} code"><code class="language-${escapeHtml(language)}">${escapeHtml(source)}</code></pre><p class="copy-status" role="status" aria-live="polite" hidden></p></div>\n`;
+    const highlighted = highlightCode(source, language);
+    return `<div class="code-block" data-lang="${escapeHtml(language)}"><div class="code-toolbar"><span class="code-language">${escapeHtml(label)}</span><button type="button" class="copy" aria-label="Copy ${escapeHtml(label)} code" hidden>${icon("copy", 14)}${icon("check", 14)}<span data-copy-label>Copy</span></button></div><pre tabindex="0" aria-label="${escapeHtml(label)} code"><code class="language-${escapeHtml(language)}">${highlighted}</code></pre><p class="copy-status" role="status" aria-live="polite" hidden></p></div>\n`;
   };
   md.renderer.rules.fence = (tokens, idx) =>
     codeBlock(
@@ -91,7 +93,6 @@ export function renderMarkdown(markdown: string, slug = "index") {
   const tokens = md.parse(markdown, {});
   const headings: Heading[] = [];
   const used = new Set<string>();
-  let currentHeading = "";
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (token.type === "heading_open") {
@@ -104,13 +105,7 @@ export function renderMarkdown(markdown: string, slug = "index") {
       while (used.has(id)) id = `${base}-${++n}`;
       used.add(id);
       token.attrSet("id", id);
-      currentHeading = id;
       headings.push({ level: Number(token.tag.slice(1)), id, text });
-    }
-    const diagram = diagrams[slug]?.[currentHeading];
-    if (token.type === "ordered_list_open" && token.level === 0 && diagram) {
-      token.attrSet("class", diagram.layout);
-      token.attrSet("aria-label", diagram.label);
     }
     for (const child of token.children ?? []) {
       if (child.type !== "link_open") continue;
@@ -141,7 +136,11 @@ export function renderMarkdown(markdown: string, slug = "index") {
   const html = md.renderer
     .render(tokens, md.options, {})
     .replace(/<table>/g, '<div class="table-wrap" tabindex="0"><table>')
-    .replace(/<\/table>/g, "</table></div>");
+    .replace(/<\/table>/g, "</table></div>")
+    .replace(
+      /<td>(supported|limited|unavailable|planned|unverified)<\/td>/g,
+      '<td><span class="status-badge status-$1">$1</span></td>',
+    );
   return { html, headings };
 }
 export function parseFrontmatter(raw: string) {

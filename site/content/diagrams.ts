@@ -1,30 +1,11 @@
-// Each flow styles an authored ordered list. Its literal steps remain in Markdown.
-export const diagrams: Record<
-  string,
-  Record<string, { label: string; layout: "flow" | "pipeline" }>
-> = {
-  index: {
-    pipeline: {
-      label: "A7 source to native binary",
-      layout: "flow",
-    },
-  },
-  compiler: {
-    pipeline: {
-      label: "Compiler and Zig build stages",
-      layout: "pipeline",
-    },
-  },
-  "language/arrays-strings": {
-    "array-storage": {
-      label: "Slice view over array storage",
-      layout: "flow",
-    },
-  },
-  "language/memory": {
-    "reference-access": {
-      label: "Nil guard before field access and cleanup",
-      layout: "flow",
-    },
-  },
+// HTML-only figures follow these Markdown headings. The twins carry the textual examples.
+type DiagramSlot = {
+  heading: string;
+  visual: "pipeline" | "slice" | "lifetime" | "status";
+};
+export const diagramSlots: Record<string, DiagramSlot> = {
+  compiler: { heading: "pipeline", visual: "pipeline" },
+  "language/arrays-strings": { heading: "array-storage", visual: "slice" },
+  "language/memory": { heading: "reference-access", visual: "lifetime" },
+  status: { heading: "current-surface", visual: "status" },
 };

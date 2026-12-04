@@ -1,0 +1,150 @@
+{
+  "a7_to_zig": {
+    "source_path": "examples/009_struct.a7",
+    "a7_source": "// Structs in A7\n\nio :: import \"std/io\"\n\nPerson :: struct {\n    name: string\n    age: i32\n}\n\nEmployee :: struct {\n    person: Person\n    id: i32\n}\n\nmain :: fn() {\n    person := Person{name: \"John\", age: 30}\n    emp := Employee{person: person, id: 7}\n\n    io.println(\"=== Structs ===\")\n    io.println(\"Person: {} ({})\", person.name, person.age)\n    io.println(\"Employee id: {}\", emp.id)\n    io.println(\"Employee name: {}\", emp.person.name)\n}\n",
+    "zig_code": "const Person = struct {\n    name: []const u8,\n    age: i32,\n};\n\nconst Employee = struct {\n    person: Person,\n    id: i32,\n};\n\nfn __a7_user_main() void {\n    const person = Person{ .name = \"John\", .age = 30 };\n    const emp = Employee{ .person = person, .id = 7 };\n    __a7_stdout_print(\"=== Structs ===\\n\", .{});\n    __a7_stdout_print(\"Person: {s} ({})\\n\", .{ person.name, person.age });\n    __a7_stdout_print(\"Employee id: {}\\n\", .{emp.id});\n    __a7_stdout_print(\"Employee name: {s}\\n\", .{emp.person.name});\n}\n",
+    "zig_total_lines": 51,
+    "stdout": "=== Structs ===\nPerson: John (30)\nEmployee id: 7\nEmployee name: John",
+    "layout": {
+      "line_bytes": 64,
+      "structs": [
+        {
+          "name": "Employee",
+          "size": 32,
+          "align": 8,
+          "lines": 1,
+          "line_use_percent": 50.0,
+          "note": null,
+          "fields": [
+            {
+              "name": "person",
+              "type": "Person",
+              "offset": 0,
+              "size": 24,
+              "align": 8,
+              "touched": 1
+            },
+            {
+              "name": "id",
+              "type": "i32",
+              "offset": 24,
+              "size": 4,
+              "align": 4,
+              "touched": 1
+            }
+          ]
+        },
+        {
+          "name": "Person",
+          "size": 24,
+          "align": 8,
+          "lines": 1,
+          "line_use_percent": 37.5,
+          "note": null,
+          "fields": [
+            {
+              "name": "name",
+              "type": "string",
+              "offset": 0,
+              "size": 16,
+              "align": 8,
+              "touched": 2
+            },
+            {
+              "name": "age",
+              "type": "i32",
+              "offset": 16,
+              "size": 4,
+              "align": 4,
+              "touched": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "memory_layout": {
+    "source_path": "examples/040_task_board.a7",
+    "a7_source": "// Task board with ref mutation and priority labels\n\nio :: import \"std/io\"\n\nTask :: struct {\n    title: string\n    priority: i32\n    estimate: i32\n    done: bool\n}\n\ncomplete :: fn(task: ref Task) {\n    task.done = true\n}\n\nraise_priority :: fn(task: ref Task) {\n    if task.priority < 5 {\n        task.priority += 1\n    }\n}\n\nrisk_score :: fn(task: Task) i32 {\n    if task.done {\n        ret 0\n    }\n    ret task.priority * task.estimate\n}\n\npriority_label :: fn(priority: i32) string {\n    match priority {\n        case 1: { ret \"low\" }\n        case 2, 3: { ret \"normal\" }\n        case 4: { ret \"high\" }\n        else: { ret \"critical\" }\n    }\n}\n\nprint_task :: fn(slot: i32, task: Task) i32 {\n    score := risk_score(task)\n    io.println(\"{}: {} priority={} done={} risk={}\", slot, task.title, priority_label(task.priority), task.done, score)\n    if task.done {\n        ret 0\n    }\n    ret 1\n}\n\nmain :: fn() {\n    io.println(\"=== Task Board ===\")\n\n    parser := Task{title: \"parser cleanup\", priority: 3, estimate: 4, done: false}\n    docs := Task{title: \"docs pass\", priority: 2, estimate: 3, done: false}\n    audit := Task{title: \"release audit\", priority: 4, estimate: 5, done: false}\n    examples := Task{title: \"examples\", priority: 1, estimate: 2, done: false}\n\n    complete(docs)\n    raise_priority(audit)\n    raise_priority(examples)\n\n    open_tasks := 0\n    total_risk := 0\n\n    open_tasks += print_task(0, parser)\n    total_risk += risk_score(parser)\n    open_tasks += print_task(1, docs)\n    total_risk += risk_score(docs)\n    open_tasks += print_task(2, audit)\n    total_risk += risk_score(audit)\n    open_tasks += print_task(3, examples)\n    total_risk += risk_score(examples)\n\n    io.println(\"open tasks = {}\", open_tasks)\n    io.println(\"total risk = {}\", total_risk)\n}\n",
+    "zig_code": "const Task = struct {\n    title: []const u8,\n    priority: i32,\n    estimate: i32,\n    done: bool,\n};\n\nfn complete(task: ?*Task) void {\n    task.?.done = true;\n}\n\nfn raise_priority(task: ?*Task) void {\n    if (task.?.priority < 5) {\n        task.?.priority +%= 1;\n    }\n}\n\nfn risk_score(task: Task) i32 {\n    if (task.done) {\n        return 0;\n    }\n    return (task.priority *% task.estimate);\n}\n\nfn priority_label(priority: i32) []const u8 {\n    switch (priority) {\n        1 => {\n            return \"low\";\n        },\n        2, 3 => {\n            return \"normal\";\n        },\n        4 => {\n            return \"high\";\n        },\n        else => {\n            return \"critical\";\n        },\n    }\n}\n\nfn print_task(slot: i32, task: Task) i32 {\n    const score: i32 = risk_score(task);\n    __a7_stdout_print(\"{}: {s} priority={s} done={} risk={}\\n\", .{ slot, task.title, priority_label(task.priority), task.done, score });\n    if (task.done) {\n        return 0;\n    }\n    return 1;\n}\n\nfn __a7_user_main() void {\n    __a7_stdout_print(\"=== Task Board ===\\n\", .{});\n    const parser = Task{ .title = \"parser cleanup\", .priority = 3, .estimate = 4, .done = false };\n    var docs = Task{ .title = \"docs pass\", .priority = 2, .estimate = 3, .done = false };\n    var audit = Task{ .title = \"release audit\", .priority = 4, .estimate = 5, .done = false };\n    var examples = Task{ .title = \"examples\", .priority = 1, .estimate = 2, .done = false };\n    complete(&docs);\n    raise_priority(&audit);\n    raise_priority(&examples);\n    var open_tasks: i32 = 0;\n    var total_risk: i32 = 0;\n    open_tasks +%= print_task(0, parser);\n    total_risk +%= risk_score(parser);\n    open_tasks +%= print_task(1, docs);\n    total_risk +%= risk_score(docs);\n    open_tasks +%= print_task(2, audit);\n    total_risk +%= risk_score(audit);\n    open_tasks +%= print_task(3, examples);\n    total_risk +%= risk_score(examples);\n    __a7_stdout_print(\"open tasks = {}\\n\", .{open_tasks});\n    __a7_stdout_print(\"total risk = {}\\n\", .{total_risk});\n}\n",
+    "zig_total_lines": 105,
+    "stdout": "=== Task Board ===\n0: parser cleanup priority=normal done=false risk=12\n1: docs pass priority=normal done=true risk=0\n2: release audit priority=critical done=false risk=25\n3: examples priority=normal done=false risk=4\nopen tasks = 3\ntotal risk = 41",
+    "layout": {
+      "line_bytes": 64,
+      "structs": [
+        {
+          "name": "Task",
+          "size": 32,
+          "align": 8,
+          "lines": 1,
+          "line_use_percent": 50.0,
+          "note": null,
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "offset": 0,
+              "size": 16,
+              "align": 8,
+              "touched": 1
+            },
+            {
+              "name": "priority",
+              "type": "i32",
+              "offset": 16,
+              "size": 4,
+              "align": 4,
+              "touched": 4
+            },
+            {
+              "name": "estimate",
+              "type": "i32",
+              "offset": 20,
+              "size": 4,
+              "align": 4,
+              "touched": 1
+            },
+            {
+              "name": "done",
+              "type": "bool",
+              "offset": 24,
+              "size": 1,
+              "align": 1,
+              "touched": 4
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "explicit_safety": {
+    "source_path": "examples/011_memory.a7",
+    "a7_source": "// Memory management basics in A7\n\nio :: import \"std/io\"\n\nBox :: struct {\n    value: i32\n}\n\nmain :: fn() {\n    io.println(\"=== Memory ===\")\n\n    value_box := new Box\n    if value_box == nil {\n        io.println(\"allocation failed\")\n        ret\n    }\n    defer del value_box\n\n    value_box.value = 42\n    io.println(\"heap value = {}\", value_box.value)\n\n    // Keep this example conservative and deterministic.\n    io.println(\"memory example complete\")\n}\n",
+    "zig_code": "const Box = struct {\n    value: i32,\n};\n\nfn __a7_user_main() void {\n    __a7_stdout_print(\"=== Memory ===\\n\", .{});\n    const value_box = __a7_new(Box);\n    if (value_box == null) {\n        __a7_stdout_print(\"allocation failed\\n\", .{});\n        return;\n    }\n    defer {\n        if (value_box) |__a7_del_1| allocator.destroy(__a7_del_1);\n    }\n    value_box.?.value = 42;\n    __a7_stdout_print(\"heap value = {}\\n\", .{value_box.?.value});\n    __a7_stdout_print(\"memory example complete\\n\", .{});\n}\n",
+    "zig_total_lines": 86,
+    "stdout": "=== Memory ===\nheap value = 42\nmemory example complete",
+    "layout": {
+      "line_bytes": 64,
+      "structs": [
+        {
+          "name": "Box",
+          "size": 4,
+          "align": 4,
+          "lines": 1,
+          "line_use_percent": 6.25,
+          "note": null,
+          "fields": [
+            {
+              "name": "value",
+              "type": "i32",
+              "offset": 0,
+              "size": 4,
+              "align": 4,
+              "touched": 2
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

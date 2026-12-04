@@ -1,5 +1,10 @@
 {
-  "index": [],
+  "index": [
+    "start-in-two-minutes",
+    "read-order",
+    "experimental-status",
+    "repository-docs"
+  ],
   "project": [
     "project",
     "contributing",

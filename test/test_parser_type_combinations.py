@@ -11,10 +11,8 @@ This module tests the interaction between different type features:
 Tests ensure parser robustness with extreme scenarios.
 """
 
-import pytest
 from a7.tokens import Tokenizer
 from a7.parser import Parser
-from a7.errors import ParseError
 
 
 class TestFunctionAndStructCombinations:
@@ -32,7 +30,7 @@ Handler :: struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -53,7 +51,7 @@ get_callbacks :: fn() struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -69,7 +67,7 @@ register_handlers :: fn(callbacks: struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -91,7 +89,7 @@ register_handlers :: fn(callbacks: struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -106,7 +104,7 @@ register_handlers :: fn(callbacks: struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -119,7 +117,7 @@ make_handler :: fn() fn(struct { x: i32, y: i32 }) void {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -135,7 +133,7 @@ class TestPointerTypeCombinations:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -151,7 +149,7 @@ create_data :: fn() ref struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -170,7 +168,7 @@ create_data :: fn() ref struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -184,7 +182,7 @@ create_data :: fn() ref struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -199,7 +197,7 @@ create_data :: fn() ref struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -213,7 +211,7 @@ create_data :: fn() ref struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -228,7 +226,7 @@ class TestArrayAndSliceCombinations:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -243,7 +241,7 @@ class TestArrayAndSliceCombinations:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -257,7 +255,7 @@ class TestArrayAndSliceCombinations:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -273,7 +271,7 @@ class TestArrayAndSliceCombinations:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -290,7 +288,7 @@ process_items :: fn(items: []struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -309,7 +307,7 @@ class TestGenericTypeCombinations:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -328,7 +326,7 @@ make_pair :: fn() struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -342,7 +340,7 @@ make_pair :: fn() struct {
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -372,7 +370,7 @@ class TestComplexNestedStructures:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -389,7 +387,7 @@ class TestComplexNestedStructures:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -410,7 +408,7 @@ class TestComplexNestedStructures:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -425,7 +423,7 @@ class TestComplexNestedStructures:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -445,7 +443,7 @@ transform :: fn(
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -462,7 +460,7 @@ combine :: fn(
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -479,7 +477,7 @@ process_batch :: fn(items: [100]struct {
 """
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -495,7 +493,7 @@ class TestTypeRobustness:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -511,7 +509,7 @@ class TestTypeRobustness:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -535,7 +533,7 @@ class TestTypeRobustness:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -549,7 +547,7 @@ class TestTypeRobustness:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -564,7 +562,7 @@ class TestRegressionScenarios:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -578,7 +576,7 @@ class TestRegressionScenarios:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -589,7 +587,7 @@ class TestRegressionScenarios:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
 
@@ -600,6 +598,6 @@ class TestRegressionScenarios:
 }"""
         lexer = Tokenizer(code)
         tokens = lexer.tokenize()
-        parser = Parser(tokens, code)
+        parser = Parser(tokens, filename="<test>", source_lines=code.splitlines())
         ast = parser.parse()
         assert ast is not None
