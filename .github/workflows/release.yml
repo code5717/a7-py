@@ -62,7 +62,7 @@ jobs:
 
       # Reuse the package distributions already built and verified by the gate.
       - name: Upload Python package distributions
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: python-package-distributions
           path: |
@@ -126,7 +126,7 @@ jobs:
             dist/a7-example-artifacts-linux-x86_64-zig${{ env.ZIG_VERSION }}-release.tar.gz
 
       - name: Upload release bundles
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-bundles
           path: |
